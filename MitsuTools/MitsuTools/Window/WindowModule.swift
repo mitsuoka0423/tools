@@ -1,7 +1,8 @@
 import SwiftUI
 import Carbon.HIToolbox
 
-/// ウィンドウマネージャー。1 回の操作で動かすのはアクティブウィンドウ 1 つだけ。
+/// ウィンドウマネージャー。配置のショートカットで動かすのは、アクティブウィンドウ 1 つだけ。
+/// タイル表示をオンにすると、画面ごとに全ウィンドウを自動で並べ続ける。
 @MainActor
 final class WindowModule: ToolModule {
     let id = "window"
@@ -9,8 +10,15 @@ final class WindowModule: ToolModule {
     let systemImage = "macwindow"
     let needsAccessibility = true
 
-    let manager = WindowManager()
+    let manager: WindowManager
+    let tiler: Tiler
     private lazy var overlay = GridOverlayController(manager: manager)
+
+    init() {
+        let manager = WindowManager()
+        self.manager = manager
+        tiler = Tiler(manager: manager)
+    }
 
     var actions: [ShortcutAction] {
         var list: [ShortcutAction] = [
@@ -42,32 +50,55 @@ final class WindowModule: ToolModule {
                            handler: { [weak self] in self?.manager.moveToDisplay(next: false) }),
             ShortcutAction(id: "window.display.next", title: "次のディスプレイへ", defaultShortcut: .ctrlOptCmd(kVK_RightArrow),
                            handler: { [weak self] in self?.manager.moveToDisplay(next: true) }),
+            ShortcutAction(id: "window.tiling.toggle", title: "タイル表示のオン/オフ", defaultShortcut: .ctrlOpt(kVK_ANSI_T),
+                           handler: { [weak self] in self?.tiler.toggle() }),
+            ShortcutAction(id: "window.tiling.focus.next", title: "次のウィンドウを選ぶ", defaultShortcut: .ctrlOpt(kVK_ANSI_J),
+                           handler: { [weak self] in self?.tiler.focus(next: true) }),
+            ShortcutAction(id: "window.tiling.focus.prev", title: "前のウィンドウを選ぶ", defaultShortcut: .ctrlOpt(kVK_ANSI_K),
+                           handler: { [weak self] in self?.tiler.focus(next: false) }),
+            ShortcutAction(id: "window.tiling.move.next", title: "次の位置と入れ替える", defaultShortcut: .ctrlOptShift(kVK_ANSI_J),
+                           handler: { [weak self] in self?.tiler.move(next: true) }),
+            ShortcutAction(id: "window.tiling.move.prev", title: "前の位置と入れ替える", defaultShortcut: .ctrlOptShift(kVK_ANSI_K),
+                           handler: { [weak self] in self?.tiler.move(next: false) }),
+            ShortcutAction(id: "window.tiling.master", title: "メインと入れ替える", defaultShortcut: .ctrlOptShift(kVK_Return),
+                           handler: { [weak self] in self?.tiler.swapWithMaster() }),
+            ShortcutAction(id: "window.tiling.shrink", title: "メインを狭める", defaultShortcut: .ctrlOpt(kVK_ANSI_H),
+                           handler: { [weak self] in self?.tiler.adjustMaster(by: -0.05) }),
+            ShortcutAction(id: "window.tiling.grow", title: "メインを広げる", defaultShortcut: .ctrlOpt(kVK_ANSI_L),
+                           handler: { [weak self] in self?.tiler.adjustMaster(by: 0.05) }),
         ]
         return list
     }
 
-    func start() {}
-    func stop() { overlay.close() }
+    func start() { tiler.resume() }
+    func stop() {
+        overlay.close()
+        tiler.suspend()
+    }
 
     // HIG に合わせ、ウィンドウ操作はメニューに出さずショートカットだけで行う。
-    func settingsView() -> AnyView { AnyView(WindowSettingsView(manager: manager)) }
+    func settingsView() -> AnyView { AnyView(WindowSettingsView(manager: manager, tiler: tiler)) }
 
     func exportConfig() -> [(key: String, value: TOMLValue)] {
-        [("gap", .double(manager.gap)), ("margin", .double(manager.margin))]
+        [("gap", .double(manager.gap)), ("margin", .double(manager.margin)),
+         ("tiling", .bool(tiler.isEnabled)), ("master_ratio", .double(tiler.masterRatio))]
     }
 
     func importConfig(_ table: TOMLTable) {
         if let v = table["gap"]?.double, v >= 0, v != manager.gap { manager.gap = v }
         if let v = table["margin"]?.double, v >= 0, v != manager.margin { manager.margin = v }
+        if let v = table["tiling"]?.bool, v != tiler.isEnabled { tiler.isEnabled = v }
+        if let v = table["master_ratio"]?.double, v != tiler.masterRatio { tiler.masterRatio = v }
     }
 }
 
 struct WindowSettingsView: View {
     @Bindable var manager: WindowManager
+    @Bindable var tiler: Tiler
 
     /// ショートカットはグループごとに切り替えて出す（全部並べると縦に長くなるため）
     private enum Group: String, CaseIterable, Identifiable {
-        case basic, quad, six, display
+        case basic, quad, six, display, tiling
         var id: String { rawValue }
         var label: String {
             switch self {
@@ -75,6 +106,7 @@ struct WindowSettingsView: View {
             case .quad: "2×2"
             case .six: "2×3"
             case .display: "ディスプレイ"
+            case .tiling: "タイル"
             }
         }
     }
@@ -88,6 +120,14 @@ struct WindowSettingsView: View {
             Section {
                 IconRow(icon: .gap, title: "ウィンドウ間のギャップ") { slider($manager.gap) }
                 IconRow(icon: .margin, title: "画面端の余白") { slider($manager.margin) }
+            }
+            Section {
+                IconRow(icon: .tile(highlight: [0, 1, 2]), title: "タイル表示") {
+                    Toggle("タイル表示", isOn: $tiler.isEnabled).labelsHidden()
+                }
+                IconRow(icon: .tile(highlight: [0]), title: "メインの幅") { ratioSlider }
+            } footer: {
+                Text("オンにすると、画面ごとに開いているウィンドウをメインと残りに分けて自動で並べます。")
             }
             Section {
                 switch group {
@@ -109,6 +149,15 @@ struct WindowSettingsView: View {
                 case .display:
                     row(.display(next: false), "前のディスプレイへ", "window.display.prev")
                     row(.display(next: true), "次のディスプレイへ", "window.display.next")
+                case .tiling:
+                    row(.tile(highlight: [0, 1, 2]), "タイル表示のオン/オフ", "window.tiling.toggle")
+                    row(.tile(highlight: [1]), "次のウィンドウを選ぶ", "window.tiling.focus.next")
+                    row(.tile(highlight: [2]), "前のウィンドウを選ぶ", "window.tiling.focus.prev")
+                    row(.tile(highlight: [1]), "次の位置と入れ替える", "window.tiling.move.next")
+                    row(.tile(highlight: [2]), "前の位置と入れ替える", "window.tiling.move.prev")
+                    row(.tile(highlight: [0]), "メインと入れ替える", "window.tiling.master")
+                    row(.tile(highlight: [0], master: 0.35), "メインを狭める", "window.tiling.shrink")
+                    row(.tile(highlight: [0], master: 0.65), "メインを広げる", "window.tiling.grow")
                 }
             } header: {
                 HStack {
@@ -129,6 +178,13 @@ struct WindowSettingsView: View {
 
     private func row(_ icon: LayoutIcon.Kind, _ title: String, _ actionID: String) -> some View {
         IconRow(icon: icon, title: title) { ShortcutRecorder(actionID: actionID) }
+    }
+
+    private var ratioSlider: some View {
+        HStack {
+            Slider(value: $tiler.masterRatio, in: TileLayout.masterRatioRange, step: 0.05).frame(width: 160)
+            Text("\(Int((tiler.masterRatio * 100).rounded())) %").monospacedDigit().frame(width: 44, alignment: .trailing)
+        }
     }
 
     private func slider(_ value: Binding<Double>) -> some View {

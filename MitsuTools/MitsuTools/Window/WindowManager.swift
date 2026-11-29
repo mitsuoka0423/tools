@@ -6,13 +6,21 @@ import Observation
 @Observable
 final class WindowManager {
     var gap: Double {
-        didSet { UserDefaults.standard.set(gap, forKey: "window.gap") }
+        didSet {
+            UserDefaults.standard.set(gap, forKey: "window.gap")
+            onGeometryChange?()
+        }
     }
     var margin: Double {
-        didSet { UserDefaults.standard.set(margin, forKey: "window.margin") }
+        didSet {
+            UserDefaults.standard.set(margin, forKey: "window.margin")
+            onGeometryChange?()
+        }
     }
 
     @ObservationIgnored let hud = SnapHUD()
+    /// ギャップか余白が変わったときに呼ぶ。タイル表示が並べ直すのに使う。
+    @ObservationIgnored var onGeometryChange: (() -> Void)?
 
     /// 直前の操作。左右の連続操作（1/2 → 1/3 → 2/3）の判定に使う。
     @ObservationIgnored private var last: (window: AXWindow, placement: Placement, frame: CGRect)?

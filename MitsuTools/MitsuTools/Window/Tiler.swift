@@ -41,6 +41,7 @@ final class Tiler {
         UserDefaults.standard.register(defaults: [Keys.enabled: false, Keys.masterRatio: 0.5])
         isEnabled = UserDefaults.standard.bool(forKey: Keys.enabled)
         masterRatio = Self.clamp(UserDefaults.standard.double(forKey: Keys.masterRatio))
+        manager.onGeometryChange = { [weak self] in self?.scheduleRetile() }
     }
 
     private static func clamp(_ ratio: Double) -> Double {
