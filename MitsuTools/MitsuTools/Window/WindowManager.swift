@@ -25,7 +25,7 @@ final class WindowManager {
         margin = UserDefaults.standard.double(forKey: "window.margin")
     }
 
-    private var geometry: LayoutGeometry { LayoutGeometry(gap: gap, margin: margin) }
+    var geometry: LayoutGeometry { LayoutGeometry(gap: gap, margin: margin) }
 
     // MARK: 操作
 
