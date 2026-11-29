@@ -16,6 +16,9 @@ struct LayoutIcon: View {
         case gap
         /// 画面端の余白
         case margin
+        /// タイル表示（左にマスター、右に 2 つのスタック）。highlight は色を付けるタイル
+        /// （0 がマスター、1・2 がスタックの上・下）。master はマスターの幅の割合。
+        case tile(highlight: [Int], master: CGFloat = 0.5)
     }
 
     let kind: Kind
@@ -74,6 +77,14 @@ struct LayoutIcon: View {
                 .fill(accent.opacity(0.85))
                 .overlay(RoundedRectangle(cornerRadius: 1.5).fill(.background).padding(3))
                 .overlay(RoundedRectangle(cornerRadius: 1.5).fill(dim).padding(3))
+        case let .tile(highlight, master):
+            HStack(spacing: g) {
+                cell(highlight.contains(0)).frame(width: (size.width - g) * master)
+                VStack(spacing: g) {
+                    cell(highlight.contains(1))
+                    cell(highlight.contains(2))
+                }
+            }
         case .display:
             EmptyView()
         }
