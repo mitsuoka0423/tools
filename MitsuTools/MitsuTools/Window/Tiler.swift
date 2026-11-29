@@ -17,8 +17,8 @@ final class Tiler {
     /// マスターが占める幅の割合。
     var masterRatio: Double {
         didSet {
-            let clamped = Self.clamp(masterRatio)
-            if clamped != masterRatio { masterRatio = clamped }
+            let normalized = Self.normalize(masterRatio)
+            if normalized != masterRatio { masterRatio = normalized }
             UserDefaults.standard.set(masterRatio, forKey: Keys.masterRatio)
             scheduleRetile()
         }
@@ -40,12 +40,14 @@ final class Tiler {
         self.manager = manager
         UserDefaults.standard.register(defaults: [Keys.enabled: false, Keys.masterRatio: 0.5])
         isEnabled = UserDefaults.standard.bool(forKey: Keys.enabled)
-        masterRatio = Self.clamp(UserDefaults.standard.double(forKey: Keys.masterRatio))
+        masterRatio = Self.normalize(UserDefaults.standard.double(forKey: Keys.masterRatio))
         manager.onGeometryChange = { [weak self] in self?.scheduleRetile() }
     }
 
-    private static func clamp(_ ratio: Double) -> Double {
-        min(max(ratio, TileLayout.masterRatioRange.lowerBound), TileLayout.masterRatioRange.upperBound)
+    /// 範囲に収め、0.05 刻みの足し算やスライダーで出る 0.6000000000000001 のような誤差を丸める。
+    private static func normalize(_ ratio: Double) -> Double {
+        let clamped = min(max(ratio, TileLayout.masterRatioRange.lowerBound), TileLayout.masterRatioRange.upperBound)
+        return (clamped * 100).rounded() / 100
     }
 
     // MARK: 状態の切り替え
@@ -173,8 +175,7 @@ final class Tiler {
 
     func adjustMaster(by delta: Double) {
         guard ready() else { return }
-        // 0.05 刻みの足し算で出る 0.6000000000000001 のような誤差を丸める。
-        masterRatio = ((masterRatio + delta) * 100).rounded() / 100
+        masterRatio += delta
         retile()
         showHUD("メインの幅 \(Int((masterRatio * 100).rounded())) %")
     }
