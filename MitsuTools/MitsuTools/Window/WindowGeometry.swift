@@ -63,8 +63,11 @@ nonisolated struct LayoutGeometry: Sendable {
     var gap: CGFloat
     var margin: CGFloat
 
+    /// 画面端の余白を除いた、ウィンドウを置ける領域。
+    func inner(of area: CGRect) -> CGRect { area.insetBy(dx: margin, dy: margin) }
+
     func frame(for placement: Placement, in area: CGRect) -> CGRect {
-        let inner = area.insetBy(dx: margin, dy: margin)
+        let inner = inner(of: area)
         switch placement {
         case let .cell(layout, index):
             let cols = CGFloat(layout.columns), rows = CGFloat(layout.rows)
@@ -78,6 +81,46 @@ nonisolated struct LayoutGeometry: Sendable {
             let x = left ? inner.minX : inner.maxX - width
             return CGRect(x: x, y: inner.minY, width: width, height: inner.height).integral
         }
+    }
+}
+
+/// タイル表示の並べ方（マスター・スタック）。
+/// 1 つなら余白の内側いっぱいに広げる。2 つ以上なら左にマスター、右に残りを縦に等分して積む。
+/// 座標は `LayoutGeometry` と同じ左上原点。
+nonisolated struct TileLayout: Sendable {
+    /// マスターの幅の割合として許す範囲。
+    static let masterRatioRange: ClosedRange<Double> = 0.2...0.8
+
+    /// `count` 個のウィンドウを `area`（画面の可視領域）に並べたフレーム。先頭がマスター、残りは上から順。
+    static func frames(count: Int, in area: CGRect, masterRatio: CGFloat, geometry: LayoutGeometry) -> [CGRect] {
+        guard count > 0 else { return [] }
+        let inner = geometry.inner(of: area)
+        guard count > 1 else { return [rect(inner.minX, inner.minY, inner.maxX, inner.maxY)] }
+
+        // マスターとスタックのあいだがちょうど gap になるよう、gap を引いた幅を割る。
+        let gap = geometry.gap
+        let masterRight = (inner.minX + (inner.width - gap) * masterRatio).rounded()
+        let stackX = masterRight + gap
+        let rows = count - 1
+        let rowHeight = (inner.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
+
+        var frames = [rect(inner.minX, inner.minY, masterRight, inner.maxY)]
+        var top = inner.minY
+        for row in 0..<rows {
+            // 下端は 1 回だけ丸め、次の行はそこから gap だけ下げる。上下を別々に丸めると、境目の丸めがずれて gap が崩れる。
+            let bottom = row == rows - 1
+                ? inner.maxY
+                : (inner.minY + CGFloat(row + 1) * rowHeight + CGFloat(row) * gap).rounded()
+            frames.append(rect(stackX, top, inner.maxX, bottom))
+            top = bottom + gap
+        }
+        return frames
+    }
+
+    /// 4 辺の座標をそれぞれ丸めて作る。`integral` は外側へ広げるので、隣との gap が縮んで重なることがある。
+    private static func rect(_ left: CGFloat, _ top: CGFloat, _ right: CGFloat, _ bottom: CGFloat) -> CGRect {
+        let (l, t, r, b) = (left.rounded(), top.rounded(), right.rounded(), bottom.rounded())
+        return CGRect(x: l, y: t, width: r - l, height: b - t)
     }
 }
 
