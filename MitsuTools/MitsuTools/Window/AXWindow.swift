@@ -15,7 +15,40 @@ struct AXWindow {
         return AXWindow(element: value as! AXUIElement)
     }
 
+    /// アプリの全ウィンドウ。応答しないアプリで固まらないよう、待つ時間を短くしておく。
+    static func windows(of pid: pid_t) -> [AXWindow] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let elements = value as? [AXUIElement] else { return [] }
+        return elements.map(AXWindow.init)
+    }
+
     func isSame(as other: AXWindow) -> Bool { CFEqual(element, other.element) }
+
+    var pid: pid_t {
+        var pid: pid_t = 0
+        AXUIElementGetPid(element, &pid)
+        return pid
+    }
+
+    /// タイルに並べてよいウィンドウか。通常のウィンドウで、最小化・フルスクリーンではなく、大きさを変えられるもの。
+    var isTileable: Bool {
+        guard string(kAXRoleAttribute) == kAXWindowRole, string(kAXSubroleAttribute) == kAXStandardWindowSubrole,
+              bool(kAXMinimizedAttribute) != true, bool("AXFullScreen") != true else { return false }
+        var settable: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) == .success && settable.boolValue
+    }
+
+    /// このウィンドウを前面に出してフォーカスする。
+    func focus() {
+        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        // 前面でないアプリからの activate() だけでは切り替わらないことがあるので、AX の frontmost でも前面にする。
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        NSRunningApplication(processIdentifier: pid)?.activate()
+    }
 
     /// 左上原点の座標系でのフレーム。
     var frame: CGRect? {
@@ -27,8 +60,6 @@ struct AXWindow {
     func setFrame(_ rect: CGRect) {
         // AXEnhancedUserInterface（VoiceOver や自動コピーが Chrome などで有効にする）が有効だと、
         // アプリがアニメーションしながら動かすため、位置や大きさがずれる。動かす間だけ切る。
-        var pid: pid_t = 0
-        AXUIElementGetPid(element, &pid)
         let app = AXUIElementCreateApplication(pid)
         var enhanced: CFTypeRef?
         let wasEnhanced = AXUIElementCopyAttributeValue(app, "AXEnhancedUserInterface" as CFString, &enhanced) == .success
@@ -39,6 +70,18 @@ struct AXWindow {
         setSize(rect.size)
         setPosition(rect.origin)
         setSize(rect.size)
+    }
+
+    private func string(_ attribute: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return value as? String
+    }
+
+    private func bool(_ attribute: String) -> Bool? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return value as? Bool
     }
 
     private func point(_ attribute: String) -> CGPoint? {
