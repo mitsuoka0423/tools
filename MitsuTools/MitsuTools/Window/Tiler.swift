@@ -31,6 +31,8 @@ final class Tiler {
 
     @ObservationIgnored private let manager: WindowManager
     @ObservationIgnored private var order: [AXWindow] = []
+    /// 指定した大きさまで縮まなかったウィンドウの、実際に縮んだ大きさ。
+    @ObservationIgnored private var minimumSizes: [(window: AXWindow, size: CGSize)] = []
     /// モジュールがオンのあいだだけ true。タイル表示の設定（isEnabled）とは別に持つ。
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var pendingRetile: Task<Void, Never>?
@@ -94,21 +96,44 @@ final class Tiler {
         pendingRetile = nil
         guard isRunning, isEnabled, AccessibilityPermission.shared.isTrusted else { return }
         reconcile()
-        let geometry = manager.geometry
         for group in groupedByScreen() {
-            let frames = TileLayout.frames(count: group.windows.count, in: group.screen.axVisibleFrame,
-                                           masterRatio: masterRatio, geometry: geometry)
-            for (window, target) in zip(group.windows, frames) {
-                if let current = window.frame, current.isClose(to: target) { continue }
-                window.setFrame(target)
+            // 最小の大きさは AX から読めないので、縮まなかったら覚えて並べ直す。覚えた分は次からも使う。
+            if place(group.windows, on: group.screen) { place(group.windows, on: group.screen) }
+        }
+    }
+
+    /// 並べて、新しく最小の大きさがわかったウィンドウがあれば true を返す。
+    @discardableResult
+    private func place(_ windows: [AXWindow], on screen: NSScreen) -> Bool {
+        let frames = TileLayout.frames(count: windows.count, in: screen.axVisibleFrame, masterRatio: masterRatio,
+                                       geometry: manager.geometry, minimumSizes: windows.map(minimumSize(of:)))
+        var learned = false
+        for (window, target) in zip(windows, frames) {
+            if let current = window.frame, current.isClose(to: target) { continue }
+            window.setFrame(target)
+            guard let actual = window.frame?.size else { continue }
+            let known = minimumSize(of: window)
+            // ターミナルのように文字の幅に合わせて少し縮めるアプリもあるので、大きいほうへのずれだけを見る。
+            let minimum = CGSize(width: actual.width > target.width + 2 ? actual.width : known.width,
+                                 height: actual.height > target.height + 2 ? actual.height : known.height)
+            if minimum != known {
+                minimumSizes.removeAll { $0.window.isSame(as: window) }
+                minimumSizes.append((window, minimum))
+                learned = true
             }
         }
+        return learned
+    }
+
+    private func minimumSize(of window: AXWindow) -> CGSize {
+        minimumSizes.first { $0.window.isSame(as: window) }?.size ?? .zero
     }
 
     /// 閉じた・最小化した・隠したウィンドウを `order` から外し、新しく現れたウィンドウを末尾に足す。
     private func reconcile() {
         let present = visibleWindows()
         order.removeAll { window in !present.contains { $0.isSame(as: window) } }
+        minimumSizes.removeAll { entry in !order.contains { $0.isSame(as: entry.window) } }
         for window in present where !order.contains(where: { $0.isSame(as: window) }) {
             order.append(window)
             events.watch(window)

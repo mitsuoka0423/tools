@@ -92,29 +92,57 @@ nonisolated struct TileLayout: Sendable {
     static let masterRatioRange: ClosedRange<Double> = 0.2...0.8
 
     /// `count` 個のウィンドウを `area`（画面の可視領域）に並べたフレーム。先頭がマスター、残りは上から順。
-    static func frames(count: Int, in area: CGRect, masterRatio: CGFloat, geometry: LayoutGeometry) -> [CGRect] {
+    /// `minimumSizes` は各ウィンドウがそれより小さくならない大きさ（足りない分や 0 は制限なし）。
+    /// 制限のあるウィンドウにはその大きさを渡し、足りない分はほかのウィンドウから削る。
+    static func frames(count: Int, in area: CGRect, masterRatio: CGFloat, geometry: LayoutGeometry,
+                       minimumSizes: [CGSize] = []) -> [CGRect] {
         guard count > 0 else { return [] }
         let inner = geometry.inner(of: area)
         guard count > 1 else { return [rect(inner.minX, inner.minY, inner.maxX, inner.maxY)] }
 
-        // マスターとスタックのあいだがちょうど gap になるよう、gap を引いた幅を割る。
         let gap = geometry.gap
-        let masterRight = (inner.minX + (inner.width - gap) * masterRatio).rounded()
+        let minimum = { (i: Int) in i < minimumSizes.count ? minimumSizes[i] : .zero }
+        let stack = 1..<count
+
+        // マスターとスタックのあいだがちょうど gap になるよう、gap を引いた幅を割る。
+        let columns = split(inner.width - gap, weights: [masterRatio, 1 - masterRatio],
+                            minimums: [minimum(0).width, stack.map { minimum($0).width }.max() ?? 0])
+        let masterRight = (inner.minX + columns[0]).rounded()
         let stackX = masterRight + gap
+
         let rows = count - 1
-        let rowHeight = (inner.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
+        let heights = split(inner.height - gap * CGFloat(rows - 1), weights: Array(repeating: 1, count: rows),
+                            minimums: stack.map { minimum($0).height })
 
         var frames = [rect(inner.minX, inner.minY, masterRight, inner.maxY)]
         var top = inner.minY
+        var edge = inner.minY
         for row in 0..<rows {
+            edge += heights[row]
             // 下端は 1 回だけ丸め、次の行はそこから gap だけ下げる。上下を別々に丸めると、境目の丸めがずれて gap が崩れる。
-            let bottom = row == rows - 1
-                ? inner.maxY
-                : (inner.minY + CGFloat(row + 1) * rowHeight + CGFloat(row) * gap).rounded()
+            let bottom = row == rows - 1 ? inner.maxY : edge.rounded()
             frames.append(rect(stackX, top, inner.maxX, bottom))
             top = bottom + gap
+            edge += gap
         }
         return frames
+    }
+
+    /// `total` を `weights` の比で分ける。最小に届かないものは最小にして、残りをほかで比のとおりに分け直す。
+    /// 最小の合計が `total` を超えるときは最小のまま返す（はみ出しは避けられない）。
+    static func split(_ total: CGFloat, weights: [CGFloat], minimums: [CGFloat]) -> [CGFloat] {
+        var sizes = [CGFloat?](repeating: nil, count: weights.count)
+        while true {
+            let free = weights.indices.filter { sizes[$0] == nil }
+            let remaining = total - sizes.compactMap { $0 }.reduce(0, +)
+            let weightSum = free.map { weights[$0] }.reduce(0, +)
+            let short = free.filter { remaining * weights[$0] / weightSum < minimums[$0] }
+            guard !short.isEmpty, weightSum > 0 else {
+                for i in free { sizes[i] = weightSum > 0 ? remaining * weights[i] / weightSum : 0 }
+                return sizes.map { $0 ?? 0 }
+            }
+            for i in short { sizes[i] = minimums[i] }
+        }
     }
 
     /// 4 辺の座標をそれぞれ丸めて作る。`integral` は外側へ広げるので、隣との gap が縮んで重なることがある。
