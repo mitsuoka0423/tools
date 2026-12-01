@@ -2,11 +2,8 @@ import AppKit
 import QuartzCore
 
 /// タイル表示で動かしたウィンドウの、元の位置から新しい位置へ動く枠を重ねて見せる。
-/// ウィンドウ自体は一瞬で動かし、どこへ行ったかはこの枠で伝える。
 @MainActor
 final class TileMoveOverlay {
-    /// 枠が動き終わるまでの時間。
-    static let moveDuration: CFTimeInterval = 0.25
     /// 動き終わってから消え始めるまでの時間。
     private static let holdDuration: TimeInterval = 0.15
     private static let fadeDuration: TimeInterval = 0.2
@@ -17,7 +14,7 @@ final class TileMoveOverlay {
     private var generation = 0
 
     /// `moves` は左上原点の座標。元と先が同じものは描かない。
-    func show(_ moves: [(from: CGRect, to: CGRect)]) {
+    func show(_ moves: [(from: CGRect, to: CGRect)], duration: TimeInterval) {
         let moves = moves.filter { !$0.from.isClose(to: $0.to) }
         guard !moves.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
 
@@ -30,15 +27,15 @@ final class TileMoveOverlay {
             let panel = self.panel(for: screen)
             panel.alphaValue = 1
             panel.orderFrontRegardless()
-            add(move, to: panel)
+            add(move, duration: duration, to: panel)
         }
 
         let work = DispatchWorkItem { [weak self] in self?.fadeOut() }
         hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.moveDuration + Self.holdDuration, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + Self.holdDuration, execute: work)
     }
 
-    private func add(_ move: (from: CGRect, to: CGRect), to panel: NSPanel) {
+    private func add(_ move: (from: CGRect, to: CGRect), duration: TimeInterval, to panel: NSPanel) {
         guard let root = panel.contentView?.layer else { return }
         let from = local(move.from, in: panel), to = local(move.to, in: panel)
 
@@ -59,7 +56,7 @@ final class TileMoveOverlay {
             let animation = CABasicAnimation(keyPath: key)
             animation.fromValue = start
             animation.toValue = end
-            animation.duration = Self.moveDuration
+            animation.duration = duration
             animation.timingFunction = timing
             box.add(animation, forKey: key)
         }

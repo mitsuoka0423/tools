@@ -100,7 +100,13 @@ struct AXWindow {
         return AXValueGetValue(value as! AXValue, .cgSize, &size) ? size : nil
     }
 
-    private func setPosition(_ point: CGPoint) {
+    /// アニメーションの途中で使う。`setFrame` より送る回数が少ないぶん、途中で大きさの制限に引っかかることがある。
+    func setFrameQuickly(_ rect: CGRect) {
+        setPosition(rect.origin)
+        setSize(rect.size)
+    }
+
+    func setPosition(_ point: CGPoint) {
         var point = point
         if let value = AXValueCreate(.cgPoint, &point) {
             AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)

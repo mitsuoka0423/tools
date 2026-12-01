@@ -24,9 +24,30 @@ final class Tiler {
         }
     }
 
+    var animationStyle: TileAnimationStyle {
+        didSet { UserDefaults.standard.set(animationStyle.rawValue, forKey: Keys.animationStyle) }
+    }
+
+    /// 動きを見せる秒数。
+    var animationDuration: Double {
+        didSet {
+            let normalized = Self.normalizeDuration(animationDuration)
+            if normalized != animationDuration { animationDuration = normalized }
+            UserDefaults.standard.set(animationDuration, forKey: Keys.animationDuration)
+        }
+    }
+
+    static let animationDurationRange: ClosedRange<Double> = 0.1...1.0
+
+    private static func normalizeDuration(_ seconds: Double) -> Double {
+        ((min(max(seconds, animationDurationRange.lowerBound), animationDurationRange.upperBound)) * 100).rounded() / 100
+    }
+
     private enum Keys {
         static let enabled = "window.tiling.enabled"
         static let masterRatio = "window.tiling.masterRatio"
+        static let animationStyle = "window.tiling.animation"
+        static let animationDuration = "window.tiling.animationDuration"
     }
 
     @ObservationIgnored private let manager: WindowManager
@@ -40,13 +61,16 @@ final class Tiler {
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var pendingRetile: Task<Void, Never>?
     @ObservationIgnored private let moveOverlay = TileMoveOverlay()
+    @ObservationIgnored private let animator = WindowMoveAnimator()
     @ObservationIgnored private lazy var events = WindowEventSource { [weak self] in self?.scheduleRetile() }
 
     init(manager: WindowManager) {
         self.manager = manager
-        UserDefaults.standard.register(defaults: [Keys.enabled: false, Keys.masterRatio: 0.5])
+        UserDefaults.standard.register(defaults: [Keys.enabled: false, Keys.masterRatio: 0.5, Keys.animationDuration: 0.25])
         isEnabled = UserDefaults.standard.bool(forKey: Keys.enabled)
         masterRatio = Self.normalize(UserDefaults.standard.double(forKey: Keys.masterRatio))
+        animationDuration = Self.normalizeDuration(UserDefaults.standard.double(forKey: Keys.animationDuration))
+        animationStyle = UserDefaults.standard.string(forKey: Keys.animationStyle).flatMap(TileAnimationStyle.init) ?? .outline
         manager.onGeometryChange = { [weak self] in self?.scheduleRetile() }
         manager.tilingPlacement = { [weak self] in self?.place($0, at: $1, on: $2) ?? false }
         manager.onWindowMoved = { [weak self] in self?.retile() }
@@ -98,24 +122,56 @@ final class Tiler {
         }
     }
 
-    /// `movedFrom` は、並べ直す前にすでに動かしたウィンドウの元の位置。枠のアニメーションの始まりに使う。
+    /// `movedFrom` は、並べ直す前にすでに動かしたウィンドウの元の位置。動きを見せる始まりに使う。
     func retile(movedFrom: (window: AXWindow, frame: CGRect)? = nil) {
         pendingRetile?.cancel()
         pendingRetile = nil
         guard isRunning, isEnabled, AccessibilityPermission.shared.isTrusted else { return }
         reconcile()
-        let before = order.map { window in
-            movedFrom.flatMap { $0.window.isSame(as: window) ? $0.frame : nil } ?? window.frame
-        }
-        defer {
-            let moves = zip(before, order.map(\.frame)).compactMap { from, to in from.flatMap { f in to.map { (f, $0) } } }
-            moveOverlay.show(moves.map { (from: $0.0, to: $0.1) })
-        }
+        var moves: [WindowMoveAnimator.Move] = []
         for group in groupedByScreen() {
-            let arrangement = arrangement(for: group)
-            // 最小の大きさは AX から読めないので、縮まなかったら覚えて並べ直す。覚えた分は次からも使う。
-            if place(group.windows, on: group.screen, arrangement) { place(group.windows, on: group.screen, arrangement) }
+            let frames = TileLayout.frames(count: group.windows.count, in: group.screen.axVisibleFrame,
+                                           arrangement: arrangement(for: group), geometry: manager.geometry,
+                                           minimumSizes: group.windows.map(minimumSize(of:)))
+            for (window, target) in zip(group.windows, frames) {
+                guard let current = window.frame, !current.isClose(to: target) else { continue }
+                let from = movedFrom.flatMap { $0.window.isSame(as: window) ? $0.frame : nil } ?? current
+                moves.append(.init(window: window, from: from, to: target))
+            }
         }
+        guard !moves.isEmpty else { return }
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        switch reduceMotion ? .outline : animationStyle {
+        case .outline:
+            for move in moves { move.window.setFrame(move.to) }
+            moveOverlay.show(moves.map { (from: $0.from, to: $0.window.frame ?? $0.to) }, duration: animationDuration)
+            settle(moves)
+        case .window, .slide:
+            if animationStyle == .slide { moveOverlay.show(moves.map { (from: $0.from, to: $0.to) }, duration: animationDuration) }
+            animator.run(moves, duration: animationDuration, resizing: animationStyle == .window) { [weak self] in
+                self?.settle(moves)
+            }
+        }
+    }
+
+    /// 動かし終えたウィンドウが指定の大きさまで縮んだかを見る。最小の大きさは AX から読めないので、
+    /// 縮まなかったら覚えて並べ直す。覚えた分は次からも使う。
+    private func settle(_ moves: [WindowMoveAnimator.Move]) {
+        var learned = false
+        for move in moves {
+            guard let actual = move.window.frame?.size else { continue }
+            let known = minimumSize(of: move.window)
+            // ターミナルのように文字の幅に合わせて少し縮めるアプリもあるので、大きいほうへのずれだけを見る。
+            let minimum = CGSize(width: actual.width > move.to.width + 2 ? actual.width : known.width,
+                                 height: actual.height > move.to.height + 2 ? actual.height : known.height)
+            if minimum != known {
+                minimumSizes.removeAll { $0.window.isSame(as: move.window) }
+                minimumSizes.append((move.window, minimum))
+                learned = true
+            }
+        }
+        if learned { retile() }
     }
 
     /// 位置の指定は、画面の並びの先頭に付いてまわる。入れ替えで先頭が変わったら新しい先頭が引き継ぎ、
@@ -142,33 +198,10 @@ final class Tiler {
         for (id, anchor) in anchors where anchor.window.isSame(as: window) { anchors[id] = nil }
         anchors[screen.displayID] = (placement, window)
         // ディスプレイを移すときは、先に移しておくと移した先の画面の並びに入る。
-        let from = window.frame
+        guard let from = window.frame, NSScreen.best(for: from) != screen else { retile(); return true }
         window.setFrame(manager.geometry.frame(for: placement, in: screen.axVisibleFrame))
-        retile(movedFrom: from.map { (window, $0) })
+        retile(movedFrom: (window, from))
         return true
-    }
-
-    /// 並べて、新しく最小の大きさがわかったウィンドウがあれば true を返す。
-    @discardableResult
-    private func place(_ windows: [AXWindow], on screen: NSScreen, _ arrangement: TileArrangement) -> Bool {
-        let frames = TileLayout.frames(count: windows.count, in: screen.axVisibleFrame, arrangement: arrangement,
-                                       geometry: manager.geometry, minimumSizes: windows.map(minimumSize(of:)))
-        var learned = false
-        for (window, target) in zip(windows, frames) {
-            if let current = window.frame, current.isClose(to: target) { continue }
-            window.setFrame(target)
-            guard let actual = window.frame?.size else { continue }
-            let known = minimumSize(of: window)
-            // ターミナルのように文字の幅に合わせて少し縮めるアプリもあるので、大きいほうへのずれだけを見る。
-            let minimum = CGSize(width: actual.width > target.width + 2 ? actual.width : known.width,
-                                 height: actual.height > target.height + 2 ? actual.height : known.height)
-            if minimum != known {
-                minimumSizes.removeAll { $0.window.isSame(as: window) }
-                minimumSizes.append((window, minimum))
-                learned = true
-            }
-        }
-        return learned
     }
 
     private func minimumSize(of window: AXWindow) -> CGSize {
