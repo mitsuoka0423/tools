@@ -52,6 +52,8 @@ final class Tiler {
 
     @ObservationIgnored private let manager: WindowManager
     @ObservationIgnored private var order: [AXWindow] = []
+    /// いまの Space に見えている、並べる対象のウィンドウ。`reconcile` で更新する。
+    @ObservationIgnored private var present: [AXWindow] = []
     /// 指定した大きさまで縮まなかったウィンドウの、実際に縮んだ大きさ。
     @ObservationIgnored private var minimumSizes: [(window: AXWindow, size: CGSize)] = []
     /// 既存のショートカットで動かして、その位置に固定したウィンドウ。人がそこに出したくて動かしたものなので、
@@ -135,9 +137,10 @@ final class Tiler {
         guard isRunning, isEnabled, AccessibilityPermission.shared.isTrusted else { return }
         reconcile()
         let groups = groupedByScreen()
-        // 固定したウィンドウが、固定した画面からいなくなったら（閉じた・最小化した・画面を移った）はずす。
+        // 固定したウィンドウが閉じたか、ほかの画面へ移ったらはずす。別の Space にあるだけなら残す。
         pins.removeAll { pin in
-            !groups.contains { $0.screen.displayID == pin.display && $0.windows.contains { $0.isSame(as: pin.window) } }
+            !order.contains { $0.isSame(as: pin.window) }
+                || groups.contains { $0.screen.displayID != pin.display && $0.windows.contains { $0.isSame(as: pin.window) } }
         }
         var moves: [WindowMoveAnimator.Move] = []
         for group in groups {
@@ -226,10 +229,12 @@ final class Tiler {
         minimumSizes.first { $0.window.isSame(as: window) }?.size ?? .zero
     }
 
-    /// 閉じた・最小化した・隠したウィンドウを `order` から外し、新しく現れたウィンドウを末尾に足す。
+    /// 閉じたウィンドウを `order` から外し、新しく現れたウィンドウを末尾に足す。
+    /// 別の Space にある・最小化した・アプリごと隠したウィンドウは、並び順と固定を残したまま並べる対象から外す。
+    /// 戻ってきたときに元の場所に戻れば、Space を切り替えても整列済みのウィンドウは動かない。
     private func reconcile() {
-        let present = visibleWindows()
-        order.removeAll { window in !present.contains { $0.isSame(as: window) } }
+        present = visibleWindows()
+        order.removeAll { window in !present.contains { $0.isSame(as: window) } && !window.exists }
         minimumSizes.removeAll { entry in !order.contains { $0.isSame(as: entry.window) } }
         for window in present where !order.contains(where: { $0.isSame(as: window) }) {
             order.append(window)
@@ -252,7 +257,7 @@ final class Tiler {
     /// `order` のウィンドウを、いま最も重なっている画面ごとに分ける。各画面の並びは `order` の順のまま。
     private func groupedByScreen() -> [(screen: NSScreen, windows: [AXWindow])] {
         var groups: [(screen: NSScreen, windows: [AXWindow])] = []
-        for window in order {
+        for window in order where present.contains(where: { $0.isSame(as: window) }) {
             guard let frame = window.frame, let screen = NSScreen.best(for: frame) else { continue }
             if let index = groups.firstIndex(where: { $0.screen == screen }) {
                 groups[index].windows.append(window)
