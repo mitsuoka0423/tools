@@ -81,7 +81,8 @@ final class WindowModule: ToolModule {
 
     func exportConfig() -> [(key: String, value: TOMLValue)] {
         [("gap", .double(manager.gap)), ("margin", .double(manager.margin)),
-         ("tiling", .bool(tiler.isEnabled)), ("master_ratio", .double(tiler.masterRatio))]
+         ("tiling", .bool(tiler.isEnabled)), ("master_ratio", .double(tiler.masterRatio)),
+         ("animation", .string(tiler.animationStyle.rawValue)), ("animation_duration", .double(tiler.animationDuration))]
     }
 
     func importConfig(_ table: TOMLTable) {
@@ -89,6 +90,8 @@ final class WindowModule: ToolModule {
         if let v = table["margin"]?.double, v >= 0, v != manager.margin { manager.margin = v }
         if let v = table["tiling"]?.bool, v != tiler.isEnabled { tiler.isEnabled = v }
         if let v = table["master_ratio"]?.double, v != tiler.masterRatio { tiler.masterRatio = v }
+        if let v = table["animation"]?.string.flatMap(TileAnimationStyle.init), v != tiler.animationStyle { tiler.animationStyle = v }
+        if let v = table["animation_duration"]?.double, v != tiler.animationDuration { tiler.animationDuration = v }
     }
 }
 
@@ -126,6 +129,14 @@ struct WindowSettingsView: View {
                     Toggle("タイル表示", isOn: $tiler.isEnabled).labelsHidden()
                 }
                 IconRow(icon: .tile(highlight: [0]), title: "メインの幅") { ratioSlider }
+                IconRow(icon: .tile(highlight: [1]), title: "動きの見せ方") {
+                    Picker("動きの見せ方", selection: $tiler.animationStyle) {
+                        ForEach(TileAnimationStyle.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                IconRow(icon: .tile(highlight: [1]), title: "動く時間") { durationSlider }
             } footer: {
                 Text("オンにすると、画面ごとに開いているウィンドウをメインと残りに分けて自動で並べます。")
             }
@@ -184,6 +195,13 @@ struct WindowSettingsView: View {
         HStack {
             Slider(value: $tiler.masterRatio, in: TileLayout.masterRatioRange, step: 0.05).frame(width: 160)
             Text("\(Int((tiler.masterRatio * 100).rounded())) %").monospacedDigit().frame(width: 44, alignment: .trailing)
+        }
+    }
+
+    private var durationSlider: some View {
+        HStack {
+            Slider(value: $tiler.animationDuration, in: Tiler.animationDurationRange, step: 0.05).frame(width: 160)
+            Text(String(format: "%.2f 秒", tiler.animationDuration)).monospacedDigit().frame(width: 56, alignment: .trailing)
         }
     }
 
