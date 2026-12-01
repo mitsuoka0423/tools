@@ -33,6 +33,9 @@ final class Tiler {
     @ObservationIgnored private var order: [AXWindow] = []
     /// 指定した大きさまで縮まなかったウィンドウの、実際に縮んだ大きさ。
     @ObservationIgnored private var minimumSizes: [(window: AXWindow, size: CGSize)] = []
+    /// 既存のショートカットで位置を指定された画面と、その位置。指定位置には画面の並びの先頭のウィンドウを置く。
+    /// `window` は指定したときに先頭だったウィンドウで、閉じたり画面を移ったりしたら指定をやめるのに使う。
+    @ObservationIgnored private var anchors: [CGDirectDisplayID: (placement: Placement, window: AXWindow)] = [:]
     /// モジュールがオンのあいだだけ true。タイル表示の設定（isEnabled）とは別に持つ。
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var pendingRetile: Task<Void, Never>?
@@ -44,6 +47,8 @@ final class Tiler {
         isEnabled = UserDefaults.standard.bool(forKey: Keys.enabled)
         masterRatio = Self.normalize(UserDefaults.standard.double(forKey: Keys.masterRatio))
         manager.onGeometryChange = { [weak self] in self?.scheduleRetile() }
+        manager.tilingPlacement = { [weak self] in self?.place($0, at: $1, on: $2) ?? false }
+        manager.onWindowMoved = { [weak self] in self?.retile() }
     }
 
     /// 範囲に収め、0.05 刻みの足し算やスライダーで出る 0.6000000000000001 のような誤差を丸める。
@@ -73,6 +78,7 @@ final class Tiler {
             scheduleRetile()
         } else {
             events.stop()
+            anchors.removeAll()
             pendingRetile?.cancel()
             pendingRetile = nil
         }
@@ -97,15 +103,45 @@ final class Tiler {
         guard isRunning, isEnabled, AccessibilityPermission.shared.isTrusted else { return }
         reconcile()
         for group in groupedByScreen() {
+            let arrangement = arrangement(for: group)
             // 最小の大きさは AX から読めないので、縮まなかったら覚えて並べ直す。覚えた分は次からも使う。
-            if place(group.windows, on: group.screen) { place(group.windows, on: group.screen) }
+            if place(group.windows, on: group.screen, arrangement) { place(group.windows, on: group.screen, arrangement) }
         }
+    }
+
+    /// 位置の指定は、画面の並びの先頭に付いてまわる。入れ替えで先頭が変わったら新しい先頭が引き継ぎ、
+    /// 指定したウィンドウがその画面からいなくなったら（閉じた・最小化した・画面を移った）マスター・スタックに戻す。
+    private func arrangement(for group: (screen: NSScreen, windows: [AXWindow])) -> TileArrangement {
+        let id = group.screen.displayID
+        guard let anchor = anchors[id] else { return .masterStack(masterRatio) }
+        guard group.windows.contains(where: { $0.isSame(as: anchor.window) }) else {
+            anchors[id] = nil
+            return .masterStack(masterRatio)
+        }
+        anchors[id]?.window = group.windows[0]
+        return .anchored(anchor.placement)
+    }
+
+    /// 既存のショートカットでの配置を、タイル表示への指示として受け取る。
+    /// 動かしたウィンドウを画面の並びの先頭にして指定の位置に置き、ほかのウィンドウは空いた領域に並べ直す。
+    /// タイルの対象でないウィンドウなら false を返し、ふつうの配置に任せる。
+    func place(_ window: AXWindow, at placement: Placement, on screen: NSScreen) -> Bool {
+        guard isRunning, isEnabled else { return false }
+        reconcile()
+        guard let index = order.firstIndex(where: { $0.isSame(as: window) }) else { return false }
+        order.insert(order.remove(at: index), at: 0)
+        for (id, anchor) in anchors where anchor.window.isSame(as: window) { anchors[id] = nil }
+        anchors[screen.displayID] = (placement, window)
+        // ディスプレイを移すときは、先に移しておくと移した先の画面の並びに入る。
+        window.setFrame(manager.geometry.frame(for: placement, in: screen.axVisibleFrame))
+        retile()
+        return true
     }
 
     /// 並べて、新しく最小の大きさがわかったウィンドウがあれば true を返す。
     @discardableResult
-    private func place(_ windows: [AXWindow], on screen: NSScreen) -> Bool {
-        let frames = TileLayout.frames(count: windows.count, in: screen.axVisibleFrame, masterRatio: masterRatio,
+    private func place(_ windows: [AXWindow], on screen: NSScreen, _ arrangement: TileArrangement) -> Bool {
+        let frames = TileLayout.frames(count: windows.count, in: screen.axVisibleFrame, arrangement: arrangement,
                                        geometry: manager.geometry, minimumSizes: windows.map(minimumSize(of:)))
         var learned = false
         for (window, target) in zip(windows, frames) {
@@ -200,6 +236,8 @@ final class Tiler {
 
     func adjustMaster(by delta: Double) {
         guard ready() else { return }
+        // 幅の調整はマスター・スタックへの指示なので、フォーカス中の画面の位置の指定はやめる。
+        if let frame = AXWindow.focused()?.frame, let screen = NSScreen.best(for: frame) { anchors[screen.displayID] = nil }
         masterRatio += delta
         retile()
         showHUD("メインの幅 \(Int((masterRatio * 100).rounded())) %")
