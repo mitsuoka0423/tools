@@ -2,6 +2,7 @@ import AppKit
 import Observation
 
 /// アクティブウィンドウ 1 つをマスへ収める・左右に寄せる・ディスプレイを移す。
+/// タイル表示中は、どこへ置くかの指示として `Tiler` に渡し、ほかのウィンドウも並べ直してもらう。
 @MainActor
 @Observable
 final class WindowManager {
@@ -21,6 +22,10 @@ final class WindowManager {
     @ObservationIgnored let hud = SnapHUD()
     /// ギャップか余白が変わったときに呼ぶ。タイル表示が並べ直すのに使う。
     @ObservationIgnored var onGeometryChange: (() -> Void)?
+    /// タイル表示中に、配置をタイル表示へ任せる。任せたら true を返す。
+    @ObservationIgnored var tilingPlacement: ((AXWindow, Placement, NSScreen) -> Bool)?
+    /// 配置を指定せずにウィンドウを動かしたときに呼ぶ。タイル表示が並べ直すのに使う。
+    @ObservationIgnored var onWindowMoved: (() -> Void)?
 
     /// 直前の操作。左右の連続操作（1/2 → 1/3 → 2/3）の判定に使う。
     @ObservationIgnored private var last: (window: AXWindow, placement: Placement, frame: CGRect)?
@@ -76,6 +81,7 @@ final class WindowManager {
                               y: to.minY + (frame.minY - from.minY) * sy,
                               width: frame.width * sx, height: frame.height * sy).integral
         window.setFrame(newFrame)
+        onWindowMoved?()
         last = nil
         hud.show(text: "ディスプレイ \(screens.firstIndex(of: destination)! + 1)", placement: nil, on: destination)
     }
@@ -94,7 +100,7 @@ final class WindowManager {
 
     private func apply(_ placement: Placement, to window: AXWindow, on screen: NSScreen) {
         let frame = geometry.frame(for: placement, in: screen.axVisibleFrame)
-        window.setFrame(frame)
+        if tilingPlacement?(window, placement, screen) != true { window.setFrame(frame) }
         // アプリによっては最小サイズなどで要求どおりにならないので、実際のフレームを覚えておく。
         let actual = window.frame ?? frame
         last = (window, placement, actual)

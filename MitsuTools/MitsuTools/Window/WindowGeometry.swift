@@ -84,45 +84,116 @@ nonisolated struct LayoutGeometry: Sendable {
     }
 }
 
-/// タイル表示の並べ方（マスター・スタック）。
-/// 1 つなら余白の内側いっぱいに広げる。2 つ以上なら左にマスター、右に残りを縦に等分して積む。
-/// 座標は `LayoutGeometry` と同じ左上原点。
+/// タイル表示で、画面のウィンドウをどう並べるか。
+nonisolated enum TileArrangement: Equatable, Sendable {
+    /// 左にマスター、右に残りを縦に積む。値はマスターの幅の割合。
+    case masterStack(CGFloat)
+    /// 先頭のウィンドウを既存のショートカットで指定した位置に置き、残りを空いた領域に並べる。
+    case anchored(Placement)
+}
+
+/// タイル表示の並べ方。座標は `LayoutGeometry` と同じ左上原点。
 nonisolated struct TileLayout: Sendable {
     /// マスターの幅の割合として許す範囲。
     static let masterRatioRange: ClosedRange<Double> = 0.2...0.8
 
-    /// `count` 個のウィンドウを `area`（画面の可視領域）に並べたフレーム。先頭がマスター、残りは上から順。
+    /// `count` 個のウィンドウを `area`（画面の可視領域）に並べたフレーム。先頭がマスターか指定位置のウィンドウ。
     /// `minimumSizes` は各ウィンドウがそれより小さくならない大きさ（足りない分や 0 は制限なし）。
     /// 制限のあるウィンドウにはその大きさを渡し、足りない分はほかのウィンドウから削る。
-    static func frames(count: Int, in area: CGRect, masterRatio: CGFloat, geometry: LayoutGeometry,
+    static func frames(count: Int, in area: CGRect, arrangement: TileArrangement, geometry: LayoutGeometry,
                        minimumSizes: [CGSize] = []) -> [CGRect] {
         guard count > 0 else { return [] }
         let inner = geometry.inner(of: area)
-        guard count > 1 else { return [rect(inner.minX, inner.minY, inner.maxX, inner.maxY)] }
-
-        let gap = geometry.gap
         let minimum = { (i: Int) in i < minimumSizes.count ? minimumSizes[i] : .zero }
-        let stack = 1..<count
+        switch arrangement {
+        case let .masterStack(ratio):
+            return masterStack(count: count, inner: inner, ratio: ratio, gap: geometry.gap, minimum: minimum)
+        case let .anchored(placement):
+            let anchor = geometry.frame(for: placement, in: area)
+            return anchored(count: count, inner: inner, anchor: anchor, gap: geometry.gap, minimum: minimum)
+        }
+    }
 
+    private static func masterStack(count: Int, inner: CGRect, ratio: CGFloat, gap: CGFloat,
+                                    minimum: (Int) -> CGSize) -> [CGRect] {
+        guard count > 1 else { return [rect(inner.minX, inner.minY, inner.maxX, inner.maxY)] }
+        let stack = Array(1..<count)
         // マスターとスタックのあいだがちょうど gap になるよう、gap を引いた幅を割る。
-        let columns = split(inner.width - gap, weights: [masterRatio, 1 - masterRatio],
+        let columns = split(inner.width - gap, weights: [ratio, 1 - ratio],
                             minimums: [minimum(0).width, stack.map { minimum($0).width }.max() ?? 0])
         let masterRight = (inner.minX + columns[0]).rounded()
-        let stackX = masterRight + gap
+        let stackRegion = CGRect(x: masterRight + gap, y: inner.minY, width: inner.maxX - masterRight - gap, height: inner.height)
+        return [rect(inner.minX, inner.minY, masterRight, inner.maxY)]
+            + line(stackRegion, vertical: true, gap: gap, minimums: stack.map { minimum($0).height })
+    }
 
-        let rows = count - 1
-        let heights = split(inner.height - gap * CGFloat(rows - 1), weights: Array(repeating: 1, count: rows),
-                            minimums: stack.map { minimum($0).height })
+    /// 指定位置のまわりの空いた領域（左右の帯、指定位置の上下の帯）に、広い領域から順に残りを割り振る。
+    /// 空きがなければ（画面全体を指定したとき）、残りは指定位置と同じ場所に重ねる。
+    private static func anchored(count: Int, inner: CGRect, anchor: CGRect, gap: CGFloat,
+                                 minimum: (Int) -> CGSize) -> [CGRect] {
+        let regions = freeRegions(around: anchor, in: inner, gap: gap)
+            .enumerated().sorted { ($0.element.area, -$0.offset) > ($1.element.area, -$1.offset) }.map(\.element)
+        let others = count - 1
+        guard !regions.isEmpty else { return Array(repeating: anchor, count: count) }
 
-        var frames = [rect(inner.minX, inner.minY, masterRight, inner.maxY)]
-        var top = inner.minY
-        var edge = inner.minY
-        for row in 0..<rows {
-            edge += heights[row]
-            // 下端は 1 回だけ丸め、次の行はそこから gap だけ下げる。上下を別々に丸めると、境目の丸めがずれて gap が崩れる。
-            let bottom = row == rows - 1 ? inner.maxY : edge.rounded()
-            frames.append(rect(stackX, top, inner.maxX, bottom))
-            top = bottom + gap
+        var frames = [anchor]
+        var next = 1
+        for (region, k) in zip(regions, distribute(others, among: regions.map(\.area))) where k > 0 {
+            let vertical = region.height >= region.width
+            let mins = (next..<next + k).map { vertical ? minimum($0).height : minimum($0).width }
+            frames += line(region, vertical: vertical, gap: gap, minimums: mins)
+            next += k
+        }
+        return frames
+    }
+
+    static func freeRegions(around anchor: CGRect, in inner: CGRect, gap: CGFloat) -> [CGRect] {
+        // 丸めで 1pt ずつずれても細い隙間を領域と見なさないよう、gap より少し広いときだけ使う。
+        let enough = gap + 2
+        var regions: [CGRect] = []
+        if anchor.minX - inner.minX > enough {
+            regions.append(CGRect(x: inner.minX, y: inner.minY, width: anchor.minX - gap - inner.minX, height: inner.height))
+        }
+        if inner.maxX - anchor.maxX > enough {
+            regions.append(CGRect(x: anchor.maxX + gap, y: inner.minY, width: inner.maxX - anchor.maxX - gap, height: inner.height))
+        }
+        if anchor.minY - inner.minY > enough {
+            regions.append(CGRect(x: anchor.minX, y: inner.minY, width: anchor.width, height: anchor.minY - gap - inner.minY))
+        }
+        if inner.maxY - anchor.maxY > enough {
+            regions.append(CGRect(x: anchor.minX, y: anchor.maxY + gap, width: anchor.width, height: inner.maxY - anchor.maxY - gap))
+        }
+        return regions
+    }
+
+    /// `count` 個を領域に割り振る。領域より少なければ広い順に 1 つずつ、多ければ広さに比例させる（各 1 つ以上）。
+    static func distribute(_ count: Int, among areas: [CGFloat]) -> [Int] {
+        guard count > areas.count else { return areas.indices.map { $0 < count ? 1 : 0 } }
+        let total = areas.reduce(0, +)
+        let extra = count - areas.count
+        let exact = areas.map { CGFloat(extra) * $0 / total }
+        var counts = exact.map { 1 + Int($0) }
+        let byRemainder = exact.indices.sorted { exact[$0] - exact[$0].rounded(.down) > exact[$1] - exact[$1].rounded(.down) }
+        for i in byRemainder.prefix(count - counts.reduce(0, +)) { counts[i] += 1 }
+        return counts
+    }
+
+    /// `region` を縦（または横）に `minimums.count` 個並べる。あいだはちょうど gap。
+    private static func line(_ region: CGRect, vertical: Bool, gap: CGFloat, minimums: [CGFloat]) -> [CGRect] {
+        let n = minimums.count
+        let length = vertical ? region.height : region.width
+        let sizes = split(length - gap * CGFloat(n - 1), weights: Array(repeating: 1, count: n), minimums: minimums)
+        let start = vertical ? region.minY : region.minX
+        let end = vertical ? region.maxY : region.maxX
+        var frames: [CGRect] = []
+        var low = start
+        var edge = start
+        for i in 0..<n {
+            edge += sizes[i]
+            // 終わりの辺は 1 回だけ丸め、次はそこから gap だけ進める。両端を別々に丸めると、境目の丸めがずれて gap が崩れる。
+            let high = i == n - 1 ? end : edge.rounded()
+            frames.append(vertical ? rect(region.minX, low, region.maxX, high) : rect(low, region.minY, high, region.maxY))
+            low = high + gap
             edge += gap
         }
         return frames
@@ -168,6 +239,10 @@ extension NSScreen {
     var axFrame: CGRect { NSScreen.toAX(frame) }
     var axVisibleFrame: CGRect { NSScreen.toAX(visibleFrame) }
 
+    var displayID: CGDirectDisplayID {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+    }
+
     /// ウィンドウと一番重なっている画面。
     static func best(for axRect: CGRect) -> NSScreen? {
         screens.max { a, b in
@@ -182,7 +257,7 @@ extension NSScreen {
 }
 
 extension CGRect {
-    var area: CGFloat { isNull ? 0 : width * height }
+    nonisolated var area: CGFloat { isNull ? 0 : width * height }
 
     func isClose(to other: CGRect, tolerance: CGFloat = 4) -> Bool {
         abs(minX - other.minX) <= tolerance && abs(minY - other.minY) <= tolerance &&
