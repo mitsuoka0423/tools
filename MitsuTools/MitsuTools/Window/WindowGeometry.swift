@@ -84,20 +84,22 @@ nonisolated struct LayoutGeometry: Sendable {
     }
 }
 
-/// タイル表示で、画面のウィンドウをどう並べるか。
+/// タイル表示で、固定していないウィンドウをどう並べるか。
 nonisolated enum TileArrangement: Equatable, Sendable {
     /// 左にマスター、右に残りを縦に積む。値はマスターの幅の割合。
     case masterStack(CGFloat)
-    /// 先頭のウィンドウを既存のショートカットで指定した位置に置き、残りを空いた領域に並べる。
-    case anchored(Placement)
+    /// 既存のショートカットで固定したウィンドウ（値はそのフレーム）のまわりの、空いた領域に並べる。
+    case around([CGRect])
 }
 
 /// タイル表示の並べ方。座標は `LayoutGeometry` と同じ左上原点。
 nonisolated struct TileLayout: Sendable {
     /// マスターの幅の割合として許す範囲。
     static let masterRatioRange: ClosedRange<Double> = 0.2...0.8
+    /// これより細い空きは、ウィンドウを置く領域にしない。
+    static let minimumRegionSide: CGFloat = 120
 
-    /// `count` 個のウィンドウを `area`（画面の可視領域）に並べたフレーム。先頭がマスターか指定位置のウィンドウ。
+    /// 固定していない `count` 個のウィンドウを `area`（画面の可視領域）に並べたフレーム。
     /// `minimumSizes` は各ウィンドウがそれより小さくならない大きさ（足りない分や 0 は制限なし）。
     /// 制限のあるウィンドウにはその大きさを渡し、足りない分はほかのウィンドウから削る。
     static func frames(count: Int, in area: CGRect, arrangement: TileArrangement, geometry: LayoutGeometry,
@@ -108,9 +110,8 @@ nonisolated struct TileLayout: Sendable {
         switch arrangement {
         case let .masterStack(ratio):
             return masterStack(count: count, inner: inner, ratio: ratio, gap: geometry.gap, minimum: minimum)
-        case let .anchored(placement):
-            let anchor = geometry.frame(for: placement, in: area)
-            return anchored(count: count, inner: inner, anchor: anchor, gap: geometry.gap, minimum: minimum)
+        case let .around(pinned):
+            return around(pinned, count: count, inner: inner, gap: geometry.gap, minimum: minimum)
         }
     }
 
@@ -129,16 +130,15 @@ nonisolated struct TileLayout: Sendable {
 
     /// 指定位置のまわりの空いた領域（左右の帯、指定位置の上下の帯）に、広い領域から順に残りを割り振る。
     /// 空きがなければ（画面全体を指定したとき）、残りは指定位置と同じ場所に重ねる。
-    private static func anchored(count: Int, inner: CGRect, anchor: CGRect, gap: CGFloat,
-                                 minimum: (Int) -> CGSize) -> [CGRect] {
-        let regions = freeRegions(around: anchor, in: inner, gap: gap)
-            .enumerated().sorted { ($0.element.area, -$0.offset) > ($1.element.area, -$1.offset) }.map(\.element)
-        let others = count - 1
-        guard !regions.isEmpty else { return Array(repeating: anchor, count: count) }
+    /// 空いた領域に、広い領域から順に割り振る。空きがなければ（画面全体に固定したときなど）、固定したウィンドウの後ろに重ねる。
+    private static func around(_ pinned: [CGRect], count: Int, inner: CGRect, gap: CGFloat,
+                               minimum: (Int) -> CGSize) -> [CGRect] {
+        let regions = freeRegions(around: pinned, in: inner, gap: gap, limit: count)
+        guard !regions.isEmpty else { return Array(repeating: pinned.first ?? inner, count: count) }
 
-        var frames = [anchor]
-        var next = 1
-        for (region, k) in zip(regions, distribute(others, among: regions.map(\.area))) where k > 0 {
+        var frames: [CGRect] = []
+        var next = 0
+        for (region, k) in zip(regions, distribute(count, among: regions.map(\.area))) where k > 0 {
             let vertical = region.height >= region.width
             let mins = (next..<next + k).map { vertical ? minimum($0).height : minimum($0).width }
             frames += line(region, vertical: vertical, gap: gap, minimums: mins)
@@ -147,23 +147,42 @@ nonisolated struct TileLayout: Sendable {
         return frames
     }
 
-    static func freeRegions(around anchor: CGRect, in inner: CGRect, gap: CGFloat) -> [CGRect] {
-        // 丸めで 1pt ずつずれても細い隙間を領域と見なさないよう、gap より少し広いときだけ使う。
-        let enough = gap + 2
+    /// 固定したウィンドウと gap だけ離れた、空いた長方形を広い順に最大 `limit` 個返す。
+    /// 一番広い長方形を取っては、それも埋まったものとして次を探す。長方形の辺は、内側の領域と
+    /// 埋まった長方形の辺のどれかに必ず乗るので、それらの組み合わせだけを調べればよい。
+    static func freeRegions(around pinned: [CGRect], in inner: CGRect, gap: CGFloat, limit: Int) -> [CGRect] {
+        var occupied = pinned.map { $0.insetBy(dx: -gap, dy: -gap) }
         var regions: [CGRect] = []
-        if anchor.minX - inner.minX > enough {
-            regions.append(CGRect(x: inner.minX, y: inner.minY, width: anchor.minX - gap - inner.minX, height: inner.height))
-        }
-        if inner.maxX - anchor.maxX > enough {
-            regions.append(CGRect(x: anchor.maxX + gap, y: inner.minY, width: inner.maxX - anchor.maxX - gap, height: inner.height))
-        }
-        if anchor.minY - inner.minY > enough {
-            regions.append(CGRect(x: anchor.minX, y: inner.minY, width: anchor.width, height: anchor.minY - gap - inner.minY))
-        }
-        if inner.maxY - anchor.maxY > enough {
-            regions.append(CGRect(x: anchor.minX, y: anchor.maxY + gap, width: anchor.width, height: inner.maxY - anchor.maxY - gap))
+        while regions.count < limit {
+            let xs = edges(inner.minX, inner.maxX, occupied.flatMap { [$0.minX, $0.maxX] })
+            let ys = edges(inner.minY, inner.maxY, occupied.flatMap { [$0.minY, $0.maxY] })
+            var best: CGRect?
+            for (i, x0) in xs.enumerated() {
+                for x1 in xs[(i + 1)...] where x1 - x0 >= minimumRegionSide {
+                    for (j, y0) in ys.enumerated() {
+                        for y1 in ys[(j + 1)...] where y1 - y0 >= minimumRegionSide {
+                            let candidate = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+                            guard candidate.area > (best?.area ?? 0),
+                                  !occupied.contains(where: { overlaps($0, candidate) }) else { continue }
+                            best = candidate
+                        }
+                    }
+                }
+            }
+            guard let best else { break }
+            regions.append(best)
+            occupied.append(best.insetBy(dx: -gap, dy: -gap))
         }
         return regions
+    }
+
+    private static func edges(_ low: CGFloat, _ high: CGFloat, _ values: [CGFloat]) -> [CGFloat] {
+        Array(Set([low, high] + values.filter { $0 > low && $0 < high })).sorted()
+    }
+
+    /// 辺が接しているだけなら重なりとみなさない。
+    private static func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
+        min(a.maxX, b.maxX) - max(a.minX, b.minX) > 0.5 && min(a.maxY, b.maxY) - max(a.minY, b.minY) > 0.5
     }
 
     /// `count` 個を領域に割り振る。領域より少なければ広い順に 1 つずつ、多ければ広さに比例させる（各 1 つ以上）。
