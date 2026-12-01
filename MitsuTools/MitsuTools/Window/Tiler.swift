@@ -39,6 +39,7 @@ final class Tiler {
     /// モジュールがオンのあいだだけ true。タイル表示の設定（isEnabled）とは別に持つ。
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var pendingRetile: Task<Void, Never>?
+    @ObservationIgnored private let moveOverlay = TileMoveOverlay()
     @ObservationIgnored private lazy var events = WindowEventSource { [weak self] in self?.scheduleRetile() }
 
     init(manager: WindowManager) {
@@ -97,11 +98,19 @@ final class Tiler {
         }
     }
 
-    func retile() {
+    /// `movedFrom` は、並べ直す前にすでに動かしたウィンドウの元の位置。枠のアニメーションの始まりに使う。
+    func retile(movedFrom: (window: AXWindow, frame: CGRect)? = nil) {
         pendingRetile?.cancel()
         pendingRetile = nil
         guard isRunning, isEnabled, AccessibilityPermission.shared.isTrusted else { return }
         reconcile()
+        let before = order.map { window in
+            movedFrom.flatMap { $0.window.isSame(as: window) ? $0.frame : nil } ?? window.frame
+        }
+        defer {
+            let moves = zip(before, order.map(\.frame)).compactMap { from, to in from.flatMap { f in to.map { (f, $0) } } }
+            moveOverlay.show(moves.map { (from: $0.0, to: $0.1) })
+        }
         for group in groupedByScreen() {
             let arrangement = arrangement(for: group)
             // 最小の大きさは AX から読めないので、縮まなかったら覚えて並べ直す。覚えた分は次からも使う。
@@ -133,8 +142,9 @@ final class Tiler {
         for (id, anchor) in anchors where anchor.window.isSame(as: window) { anchors[id] = nil }
         anchors[screen.displayID] = (placement, window)
         // ディスプレイを移すときは、先に移しておくと移した先の画面の並びに入る。
+        let from = window.frame
         window.setFrame(manager.geometry.frame(for: placement, in: screen.axVisibleFrame))
-        retile()
+        retile(movedFrom: from.map { (window, $0) })
         return true
     }
 
