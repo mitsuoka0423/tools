@@ -27,6 +27,13 @@ struct AXWindow {
 
     func isSame(as other: AXWindow) -> Bool { CFEqual(element, other.element) }
 
+    /// ウィンドウがまだあるか。閉じたウィンドウや終了したアプリの要素は無効になる。
+    /// 別の Space にあるウィンドウや最小化したウィンドウは、一覧に出なくても要素は有効のまま。
+    var exists: Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) != .invalidUIElement
+    }
+
     var pid: pid_t {
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
