@@ -54,9 +54,15 @@ final class Tiler {
     @ObservationIgnored private var order: [AXWindow] = []
     /// 指定した大きさまで縮まなかったウィンドウの、実際に縮んだ大きさ。
     @ObservationIgnored private var minimumSizes: [(window: AXWindow, size: CGSize)] = []
-    /// 既存のショートカットで位置を指定された画面と、その位置。指定位置には画面の並びの先頭のウィンドウを置く。
-    /// `window` は指定したときに先頭だったウィンドウで、閉じたり画面を移ったりしたら指定をやめるのに使う。
-    @ObservationIgnored private var anchors: [CGDirectDisplayID: (placement: Placement, window: AXWindow)] = [:]
+    /// 既存のショートカットで動かして、その位置に固定したウィンドウ。人がそこに出したくて動かしたものなので、
+    /// タイル表示がオンのあいだは動かさない。オフにすると全部はずす。
+    @ObservationIgnored private var pins: [Pin] = []
+
+    private struct Pin {
+        var window: AXWindow
+        let placement: Placement
+        let display: CGDirectDisplayID
+    }
     /// モジュールがオンのあいだだけ true。タイル表示の設定（isEnabled）とは別に持つ。
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var pendingRetile: Task<Void, Never>?
@@ -103,7 +109,7 @@ final class Tiler {
             scheduleRetile()
         } else {
             events.stop()
-            anchors.removeAll()
+            pins.removeAll()
             pendingRetile?.cancel()
             pendingRetile = nil
         }
@@ -128,12 +134,14 @@ final class Tiler {
         pendingRetile = nil
         guard isRunning, isEnabled, AccessibilityPermission.shared.isTrusted else { return }
         reconcile()
+        let groups = groupedByScreen()
+        // 固定したウィンドウが、固定した画面からいなくなったら（閉じた・最小化した・画面を移った）はずす。
+        pins.removeAll { pin in
+            !groups.contains { $0.screen.displayID == pin.display && $0.windows.contains { $0.isSame(as: pin.window) } }
+        }
         var moves: [WindowMoveAnimator.Move] = []
-        for group in groupedByScreen() {
-            let frames = TileLayout.frames(count: group.windows.count, in: group.screen.axVisibleFrame,
-                                           arrangement: arrangement(for: group), geometry: manager.geometry,
-                                           minimumSizes: group.windows.map(minimumSize(of:)))
-            for (window, target) in zip(group.windows, frames) {
+        for group in groups {
+            for (window, target) in targets(for: group) {
                 guard let current = window.frame, !current.isClose(to: target) else { continue }
                 let from = movedFrom.flatMap { $0.window.isSame(as: window) ? $0.frame : nil } ?? current
                 moves.append(.init(window: window, from: from, to: target))
@@ -174,32 +182,42 @@ final class Tiler {
         if learned { retile() }
     }
 
-    /// 位置の指定は、画面の並びの先頭に付いてまわる。入れ替えで先頭が変わったら新しい先頭が引き継ぎ、
-    /// 指定したウィンドウがその画面からいなくなったら（閉じた・最小化した・画面を移った）マスター・スタックに戻す。
-    private func arrangement(for group: (screen: NSScreen, windows: [AXWindow])) -> TileArrangement {
-        let id = group.screen.displayID
-        guard let anchor = anchors[id] else { return .masterStack(masterRatio) }
-        guard group.windows.contains(where: { $0.isSame(as: anchor.window) }) else {
-            anchors[id] = nil
-            return .masterStack(masterRatio)
+    /// 固定したウィンドウは固定した位置に、残りはマスター・スタックか、固定したウィンドウのまわりの空きに置く。
+    private func targets(for group: (screen: NSScreen, windows: [AXWindow])) -> [(AXWindow, CGRect)] {
+        let area = group.screen.axVisibleFrame
+        let pinned = group.windows.compactMap { window in
+            pins.first { $0.display == group.screen.displayID && $0.window.isSame(as: window) }
+                .map { (window, manager.geometry.frame(for: $0.placement, in: area)) }
         }
-        anchors[id]?.window = group.windows[0]
-        return .anchored(anchor.placement)
+        let free = group.windows.filter { window in !pinned.contains { $0.0.isSame(as: window) } }
+        let arrangement: TileArrangement = pinned.isEmpty ? .masterStack(masterRatio) : .around(pinned.map(\.1))
+        let frames = TileLayout.frames(count: free.count, in: area, arrangement: arrangement,
+                                       geometry: manager.geometry, minimumSizes: free.map(minimumSize(of:)))
+        return pinned + Array(zip(free, frames))
     }
 
     /// 既存のショートカットでの配置を、タイル表示への指示として受け取る。
-    /// 動かしたウィンドウを画面の並びの先頭にして指定の位置に置き、ほかのウィンドウは空いた領域に並べ直す。
+    /// 動かしたウィンドウを指定の位置に固定し、ほかのウィンドウは空いた領域に並べ直す。
     /// タイルの対象でないウィンドウなら false を返し、ふつうの配置に任せる。
     func place(_ window: AXWindow, at placement: Placement, on screen: NSScreen) -> Bool {
         guard isRunning, isEnabled else { return false }
         reconcile()
-        guard let index = order.firstIndex(where: { $0.isSame(as: window) }) else { return false }
-        order.insert(order.remove(at: index), at: 0)
-        for (id, anchor) in anchors where anchor.window.isSame(as: window) { anchors[id] = nil }
-        anchors[screen.displayID] = (placement, window)
+        guard order.contains(where: { $0.isSame(as: window) }) else { return false }
+        let target = manager.geometry.frame(for: placement, in: screen.axVisibleFrame)
+        // すでにその位置にあるなら、何も変えない（ほかのウィンドウも動かさない）。
+        guard let from = window.frame else { return true }
+        let sameScreen = NSScreen.best(for: from) == screen
+        if sameScreen && from.isClose(to: target) { return true }
+
+        // 新しく固定する位置に重なる、前に固定したウィンドウははずして、空きに並べ直す。
+        pins.removeAll { pin in
+            pin.window.isSame(as: window) || (pin.display == screen.displayID
+                && manager.geometry.frame(for: pin.placement, in: screen.axVisibleFrame).intersects(target.insetBy(dx: 1, dy: 1)))
+        }
+        pins.append(Pin(window: window, placement: placement, display: screen.displayID))
+        guard !sameScreen else { retile(); return true }
         // ディスプレイを移すときは、先に移しておくと移した先の画面の並びに入る。
-        guard let from = window.frame, NSScreen.best(for: from) != screen else { retile(); return true }
-        window.setFrame(manager.geometry.frame(for: placement, in: screen.axVisibleFrame))
+        window.setFrame(target)
         retile(movedFrom: (window, from))
         return true
     }
@@ -279,8 +297,10 @@ final class Tiler {
 
     func adjustMaster(by delta: Double) {
         guard ready() else { return }
-        // 幅の調整はマスター・スタックへの指示なので、フォーカス中の画面の位置の指定はやめる。
-        if let frame = AXWindow.focused()?.frame, let screen = NSScreen.best(for: frame) { anchors[screen.displayID] = nil }
+        // 幅の調整はマスター・スタックへの指示なので、フォーカス中の画面の固定ははずす。
+        if let frame = AXWindow.focused()?.frame, let screen = NSScreen.best(for: frame) {
+            pins.removeAll { $0.display == screen.displayID }
+        }
         masterRatio += delta
         retile()
         showHUD("メインの幅 \(Int((masterRatio * 100).rounded())) %")
@@ -318,6 +338,10 @@ final class Tiler {
         guard let i = order.firstIndex(where: { $0.isSame(as: a) }),
               let j = order.firstIndex(where: { $0.isSame(as: b) }) else { return }
         order.swapAt(i, j)
+        // 入れ替えは人の指示なので、固定した位置も入れ替える（相手が固定の位置へ行く）。
+        for k in pins.indices {
+            if pins[k].window.isSame(as: a) { pins[k].window = b } else if pins[k].window.isSame(as: b) { pins[k].window = a }
+        }
     }
 
     private static func wrap(_ index: Int, _ count: Int) -> Int { ((index % count) + count) % count }
