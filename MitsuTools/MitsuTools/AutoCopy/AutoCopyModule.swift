@@ -72,8 +72,14 @@ final class AutoCopyModule: ToolModule {
     let learner = ClickGapLearner()
     private lazy var engine = AutoCopyEngine(settings: settings, learner: learner)
 
-    func start() { engine.start() }
-    func stop() { engine.stop() }
+    func start() {
+        engine.start()
+        SecretPasteGuard.shared.acquire(id)
+    }
+    func stop() {
+        engine.stop()
+        SecretPasteGuard.shared.release(id)
+    }
 
     func menuItems() -> AnyView { AnyView(AutoCopyMenuItems(module: self)) }
     func settingsView() -> AnyView { AnyView(AutoCopySettingsView(module: self)) }

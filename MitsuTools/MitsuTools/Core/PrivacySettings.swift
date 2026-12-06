@@ -14,7 +14,13 @@ final class PrivacySettings {
         didSet { UserDefaults.standard.set(sensitiveBundleIDs, forKey: Self.key) }
     }
 
+    /// 機密情報（API キーなど）を含むテキストを貼り付ける前に、そのまま貼るか・伏せ字で貼るか・貼らないかを聞く。
+    var confirmSecretPaste: Bool {
+        didSet { UserDefaults.standard.set(confirmSecretPaste, forKey: Self.confirmKey) }
+    }
+
     private static let key = "privacy.sensitiveApps"
+    private static let confirmKey = "privacy.confirmSecretPaste"
     /// 以前はクリップボード履歴だけの設定だった。その値があれば引き継ぐ。
     private static let legacyKey = "clipboard.excludedBundleIDs"
     static let defaultSensitiveBundleIDs = [
@@ -29,6 +35,8 @@ final class PrivacySettings {
         sensitiveBundleIDs = d.stringArray(forKey: Self.key)
             ?? d.stringArray(forKey: Self.legacyKey)
             ?? Self.defaultSensitiveBundleIDs
+        d.register(defaults: [Self.confirmKey: true])
+        confirmSecretPaste = d.bool(forKey: Self.confirmKey)
     }
 
     func isSensitive(_ bundleID: String?) -> Bool {

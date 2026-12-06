@@ -83,6 +83,10 @@ struct GeneralSettingsView: View {
                 AppListEditor(title: "機密情報を扱うアプリ",
                               subtitle: "クリップボード履歴に記録せず、自動コピーもしません",
                               bundleIDs: Binding(get: { privacy.sensitiveBundleIDs }, set: { privacy.sensitiveBundleIDs = $0 }))
+                Toggle(isOn: Binding(get: { privacy.confirmSecretPaste }, set: { privacy.confirmSecretPaste = $0 })) {
+                    Text("機密情報を貼り付ける前に確認する")
+                    Text("API キーや秘密鍵など（secretlint の推奨ルールで見つかるもの）を含むテキストを貼るとき、そのまま貼るか・マスクして貼るか・貼らないかを選びます。クリップボード履歴か自動コピーがオンのときに働きます。")
+                }
             } header: {
                 Text("プライバシー")
             }

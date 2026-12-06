@@ -138,21 +138,31 @@ final class ClipboardPanelController {
     }
 
     private func choose(_ item: ClipboardItem, plainTextOnly: Bool) {
+        let pastes = store.autoPaste && AccessibilityPermission.shared.isTrusted
+        // 機密情報を含む項目は、貼る前にどう貼るかを聞く。
+        // すぐ貼らない設定なら、ここでは聞かずにクリップボードへ入れる（あとの ⌘V で聞く）
+        if pastes, item.containsSecret, PrivacySettings.shared.confirmSecretPaste,
+           let text = item.plainText, let masked = item.maskedText {
+            close()
+            SecretPasteGuard.shared.ask(text: text, matches: item.secrets) { [store] choice in
+                switch choice {
+                case .asIs:
+                    store.write(item, plainTextOnly: plainTextOnly)
+                    SecretPasteGuard.sendPaste(after: 0.08)
+                case .masked:
+                    // 貼り終えたら、選んだ項目（伏せ字にしていない内容）をクリップボードに入れておく
+                    SecretPasteGuard.shared.pasteMasked(masked) { store.write(item, plainTextOnly: plainTextOnly) }
+                case .cancel:
+                    break
+                }
+            }
+            return
+        }
         store.write(item, plainTextOnly: plainTextOnly)
         close()
-        guard store.autoPaste, AccessibilityPermission.shared.isTrusted else { return }
+        guard pastes else { return }
         // パネルを閉じてから、元のアプリへ ⌘V を送る。
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Self.sendPaste() }
-    }
-
-    private static func sendPaste() {
-        let source = CGEventSource(stateID: .combinedSessionState)
-        let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true)
-        let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
-        down?.flags = .maskCommand
-        up?.flags = .maskCommand
-        down?.post(tap: .cghidEventTap)
-        up?.post(tap: .cghidEventTap)
+        SecretPasteGuard.sendPaste(after: 0.08)
     }
 }
 
@@ -257,6 +267,12 @@ struct ClipboardPanelView: View {
 
     private func row(_ item: ClipboardItem, index: Int, selected: Bool) -> some View {
         HStack(spacing: 8) {
+            if item.containsSecret {
+                Image(systemName: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(selected ? Color.white : Color.orange)
+                    .help("機密情報を含みます")
+            }
             Text(item.title)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -294,7 +310,8 @@ struct ClipboardPanelView: View {
                         }
                     case .text:
                         ScrollView {
-                            Text(String((item.plainText ?? "").prefix(5000)))
+                            // 機密情報は伏せ字で見せる
+                            Text(String((item.maskedText ?? item.plainText ?? "").prefix(5000)))
                                 .font(.system(.callout, design: .monospaced))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)

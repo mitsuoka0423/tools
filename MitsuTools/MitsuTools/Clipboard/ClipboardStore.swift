@@ -18,9 +18,15 @@ struct ClipboardItem: Identifiable {
     let fileURLs: [URL]
     let image: NSImage?
 
-    /// 一覧に出す 1 行の文字列
+    /// 含まれている機密情報（API キーなど）。テキストのときだけ調べる。
+    let secrets: [SecretMatch]
+    /// 機密情報を伏せ字にしたテキスト。機密情報が無ければ nil。
+    let maskedText: String?
+    var containsSecret: Bool { !secrets.isEmpty }
+
+    /// 一覧に出す 1 行の文字列（機密情報は伏せ字）
     let title: String
-    /// 検索に使う文字列。長いテキストは先頭だけ。
+    /// 検索に使う文字列。長いテキストは先頭だけ。機密情報は伏せ字にして、検索で中身を探れないようにする。
     let searchText: String
     /// 同じ内容かを調べる印。内容全体ではなく、長さとハッシュで比べる。
     let fingerprint: String
@@ -39,15 +45,19 @@ struct ClipboardItem: Identifiable {
         self.fileURLs = fileURLs
         self.image = image
 
+        let secrets = kind == .text ? SecretDetector.scan(plainText ?? "") : []
+        self.secrets = secrets
+        self.maskedText = secrets.isEmpty ? nil : SecretDetector.masked(plainText ?? "", matches: secrets)
+
         switch kind {
         case .text:
-            let text = plainText ?? ""
+            let text = maskedText ?? plainText ?? ""
             // 先頭の一部だけを見て 1 行にする（全文を処理しない）
             let head = text.prefix(2000).trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: "\n", with: " ")
             title = head.isEmpty ? "（空白）" : String(head.prefix(200))
             searchText = String(text.prefix(Self.searchCharacterLimit))
-            fingerprint = "t:" + Self.digest(text)
+            fingerprint = "t:" + Self.digest(plainText ?? "")
         case .file:
             title = fileURLs.map(\.lastPathComponent).joined(separator: ", ")
             searchText = fileURLs.map(\.path).joined(separator: " ")
@@ -209,6 +219,8 @@ final class ClipboardStore {
         guard let pbItem = pasteboard.pasteboardItems?.first else { return nil }
         let types = pbItem.types
         if skipConcealed, types.contains(where: { Self.privateTypes.contains($0.rawValue) }) { return nil }
+        // 機密情報を伏せ字で貼るときなどに、MitsuTools が一時的に書いた内容は記録しない
+        if types.contains(SecretPasteGuard.internalType) { return nil }
 
         let frontApp = NSWorkspace.shared.frontmostApplication
         // 機密情報を扱うアプリ（「一般」で設定。全機能に共通）でのコピーは記録しない

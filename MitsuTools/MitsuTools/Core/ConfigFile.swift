@@ -104,6 +104,7 @@ final class ConfigFile {
             ("show_menu_bar_icon", .bool(model.showsMenuBarIcon)),
             ("launch_at_login", .bool(model.launchesAtLogin)),
             ("sensitive_apps", .array(PrivacySettings.shared.sensitiveBundleIDs.map { .string($0) })),
+            ("confirm_secret_paste", .bool(PrivacySettings.shared.confirmSecretPaste)),
         ])
         table("modules", model.modules.map { ($0.id, .bool(model.isEnabled($0))) })
         for module in model.modules { table(module.id, module.exportConfig()) }
@@ -158,6 +159,9 @@ final class ConfigFile {
         if let v = tables["general"]?["sensitive_apps"]?.stringArray ?? tables["clipboard"]?["excluded_apps"]?.stringArray,
            v != PrivacySettings.shared.sensitiveBundleIDs {
             PrivacySettings.shared.sensitiveBundleIDs = v
+        }
+        if let v = tables["general"]?["confirm_secret_paste"]?.bool, v != PrivacySettings.shared.confirmSecretPaste {
+            PrivacySettings.shared.confirmSecretPaste = v
         }
         if let modules = tables["modules"] {
             for module in model.modules {

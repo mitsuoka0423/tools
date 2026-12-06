@@ -21,11 +21,15 @@ final class ClipboardModule: ToolModule {
                         handler: { [weak self] in self?.panel.toggle() })]
     }
 
-    func start() { store.start() }
+    func start() {
+        store.start()
+        SecretPasteGuard.shared.acquire(id)
+    }
 
     func stop() {
         panel.close()
         store.stop()
+        SecretPasteGuard.shared.release(id)
     }
 
     func menuItems() -> AnyView {
