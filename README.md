@@ -15,3 +15,49 @@
 | ツール | 概要 |
 | --- | --- |
 | [MitsuTools](MitsuTools) | クリップボード履歴やウィンドウ配置など、日常の操作を補うメニューバーアプリ。機能はモジュールとして追加する |
+
+## MitsuTools のインストール
+
+Homebrew の cask で入れます。macOS 26（Tahoe）以上が必要です。
+
+```sh
+brew tap mitsuoka0423/tools https://github.com/mitsuoka0423/tools
+brew trust --cask mitsuoka0423/tools/mitsutools
+brew install --cask mitsutools
+```
+
+- このリポジトリ名は `homebrew-` で始まらないので、`brew tap` に URL を渡します。
+- `brew trust` は、公式以外の tap の cask を読み込むために必要です（Homebrew 7 以降）。1 回だけ実行します。
+
+入れたあとに、次のことをします。
+
+1. MitsuTools を開く（メニューバーにアイコンが出ます）。
+2. 「システム設定 › プライバシーとセキュリティ › アクセシビリティ」で MitsuTools をオンにする。ウィンドウの操作や、選択範囲の自動コピーなどに使います。
+3. dotfiles で設定を管理しているなら、`~/.config/mitsutools/config.toml` をリンクする（アプリを開く前でも後でもよい）。
+
+### 更新
+
+アプリは自分では更新を確かめません。Homebrew で更新します。
+
+```sh
+brew update && brew upgrade --cask mitsutools
+```
+
+### アンインストール
+
+```sh
+brew uninstall --cask mitsutools
+```
+
+`--zap` を付けると、アプリが保存した設定やキャッシュも消します（`~/.config/mitsutools/config.toml` は消しません）。
+
+### Brewfile で管理する
+
+```ruby
+tap "mitsuoka0423/tools", "https://github.com/mitsuoka0423/tools"
+cask "mitsutools"
+```
+
+`brew trust` は Brewfile には書けないので、新しい Mac では 1 回だけ手で実行します。
+
+配信とリリースの手順は [MitsuTools/docs/RELEASE.md](MitsuTools/docs/RELEASE.md) を参照してください。
