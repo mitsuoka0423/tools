@@ -21,6 +21,9 @@ final class AutoCopySettings {
     var protectPaste: Bool { didSet { defaults.set(protectPaste, forKey: Keys.protectPaste) } }
     /// 自動コピーだけをしないアプリ（一般の「機密情報を扱うアプリ」に加えて）
     var excludedBundleIDs: [String] { didSet { defaults.set(excludedBundleIDs, forKey: Keys.excluded) } }
+    /// 選んだ文字を読み取る代わりに、アプリ自身のコピー（⌘C）を使うアプリ。
+    /// Slack のように、段落・リスト・引用の区切りを Accessibility に出さないアプリで、貼り付けても元と同じにするため
+    var copyCommandBundleIDs: [String] { didSet { defaults.set(copyCommandBundleIDs, forKey: Keys.copyCommand) } }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -33,9 +36,12 @@ final class AutoCopySettings {
         static let popupSeconds = "autocopy.popupSeconds"
         static let protectPaste = "autocopy.protectPaste"
         static let excluded = "autocopy.excludedBundleIDs"
+        static let copyCommand = "autocopy.copyCommandBundleIDs"
     }
 
     static let popupChoices: [Double] = [0.8, 1.2, 2.0, 3.0]
+    /// ⌘C を送る既定のアプリ（Slack）
+    static let defaultCopyCommandBundleIDs = ["com.tinyspeck.slackmacgap"]
 
     init() {
         defaults.register(defaults: [
@@ -46,6 +52,7 @@ final class AutoCopySettings {
             Keys.showPopup: true,
             Keys.popupSeconds: 1.2,
             Keys.protectPaste: true,
+            Keys.copyCommand: Self.defaultCopyCommandBundleIDs,
         ])
         waitMode = WaitMode(rawValue: defaults.string(forKey: Keys.waitMode) ?? "") ?? .auto
         manualWaitMs = defaults.integer(forKey: Keys.manualWaitMs)
@@ -55,6 +62,7 @@ final class AutoCopySettings {
         popupSeconds = defaults.double(forKey: Keys.popupSeconds)
         protectPaste = defaults.bool(forKey: Keys.protectPaste)
         excludedBundleIDs = defaults.stringArray(forKey: Keys.excluded) ?? []
+        copyCommandBundleIDs = defaults.stringArray(forKey: Keys.copyCommand) ?? Self.defaultCopyCommandBundleIDs
     }
 }
 
@@ -94,6 +102,7 @@ final class AutoCopyModule: ToolModule {
             ("popup_seconds", .double(settings.popupSeconds)),
             ("protect_paste", .bool(settings.protectPaste)),
             ("excluded_apps", .array(settings.excludedBundleIDs.map { .string($0) })),
+            ("copy_command_apps", .array(settings.copyCommandBundleIDs.map { .string($0) })),
         ]
     }
 
@@ -107,6 +116,7 @@ final class AutoCopyModule: ToolModule {
         if let v = table["popup_seconds"]?.double, v > 0, v != s.popupSeconds { s.popupSeconds = v }
         if let v = table["protect_paste"]?.bool, v != s.protectPaste { s.protectPaste = v }
         if let v = table["excluded_apps"]?.stringArray, v != s.excludedBundleIDs { s.excludedBundleIDs = v }
+        if let v = table["copy_command_apps"]?.stringArray, v != s.copyCommandBundleIDs { s.copyCommandBundleIDs = v }
     }
 }
 
@@ -243,6 +253,15 @@ struct AutoCopySettingsView: View {
                         ForEach(AutoCopySettings.popupChoices, id: \.self) { Text("\($0.formatted()) 秒").tag($0) }
                     }
                 }
+            }
+
+            Section {
+                AppListEditor(title: "⌘C を送ってコピーするアプリ", subtitle: "選んだ文字を読み取る代わりに、アプリ自身のコピーを使います",
+                              bundleIDs: $settings.copyCommandBundleIDs)
+            } footer: {
+                Text("Slack などは、段落・リスト・引用の区切りを読み取れないので、改行や箇条書きが崩れたり、貼り付けても元の形に戻らなかったりします。ここに入れたアプリでは、選び終えたときに ⌘C を送り、アプリ自身にコピーさせます（引用・コード・太字・リンクも貼り付けで戻ります）。キーを離すまで待ち、コピーできなければ読み取った文字を使います。")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {

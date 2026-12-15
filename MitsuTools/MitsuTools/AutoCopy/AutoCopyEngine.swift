@@ -46,6 +46,8 @@ final class AutoCopyEngine {
     private var lastCopy: LastCopy?
     /// 自動コピーのあとに、クリックやキー入力があったか（あれば、選択はもう変わっているかもしれない）
     private var touchedSinceCopy = false
+    /// ⌘C を送ってから、この時刻までに届く ⌘C は、こちらが送ったもの
+    private var syntheticCopyUntil: TimeInterval = 0
     private let popup = CopiedPopup()
     private let pasteboard = NSPasteboard.general
 
@@ -173,6 +175,8 @@ final class AutoCopyEngine {
     private func keyDown(_ event: NSEvent) {
         let code = Int(event.keyCode)
         let flags = event.modifierFlags.intersection(Shortcut.relevantModifiers)
+        // こちらが送った ⌘C（アプリ自身にコピーさせるとき）は、利用者の操作ではない
+        if code == kVK_ANSI_C, flags == .command, ProcessInfo.processInfo.systemUptime < syntheticCopyUntil { return }
         let isPaste = code == kVK_ANSI_V && flags == .command
         if !isPaste { touchedSinceCopy = true }
         if phase == .awaiting { decide() }
@@ -243,19 +247,108 @@ final class AutoCopyEngine {
            pasteboard.changeCount == last.changeCount { return }
 
         let previous = snapshotPasteboard()
-        // 自動コピーは、この Mac だけ（ユニバーサルクリップボードでほかの端末に送らない）
+        let pid = app.processIdentifier
+        let aboveCursor = g.kind == .mouse
+        // Slack など、読み取った文字から段落・リスト・引用の区切りが落ちるアプリは、アプリ自身にコピーさせる
+        // （貼り付けたとき、引用・コード・太字・リンクまで元と同じになる）
+        if let id = app.bundleIdentifier, settings.copyCommandBundleIDs.contains(id) {
+            sendCopyCommand(to: pid) { [weak self] copied in
+                guard let self, self.phase == .idle, self.gesture == nil else { return } // 待つ間に、ほかの操作が始まった
+                if copied, let pasted = self.pasteboard.string(forType: .string),
+                   !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    self.keepOnThisMacOnly()
+                    self.didCopy(selected: text, pasted: pasted, pid: pid, previous: previous,
+                                 rect: selection.rect, aboveCursor: aboveCursor)
+                } else {
+                    // コピーさせられなかった（キーを離さない・応答がない）。読み取った文字を使う
+                    self.writePlain(text)
+                    self.didCopy(selected: text, pasted: text, pid: pid, previous: previous,
+                                 rect: selection.rect, aboveCursor: aboveCursor)
+                }
+            }
+            return
+        }
+        writePlain(text)
+        didCopy(selected: text, pasted: text, pid: pid, previous: previous, rect: selection.rect, aboveCursor: aboveCursor)
+    }
+
+    /// 自動コピーは、この Mac だけ（ユニバーサルクリップボードでほかの端末に送らない）
+    private func writePlain(_ text: String) {
         _ = pasteboard.prepareForNewContents(with: .currentHostOnly)
         pasteboard.setString(text, forType: .string)
-        lastCopy = LastCopy(text: text, pid: app.processIdentifier, changeCount: pasteboard.changeCount, previous: previous)
+    }
+
+    /// アプリが書いた内容（HTML など）はそのまま残して、「この Mac だけ」の指定を付け直す
+    private func keepOnThisMacOnly() {
+        let items = snapshotPasteboard()
+        guard !items.isEmpty else { return }
+        _ = pasteboard.prepareForNewContents(with: .currentHostOnly)
+        pasteboard.writeObjects(pasteboardItems(from: items))
+    }
+
+    /// コピーできたあとの記録と表示。selected は読み取った選択（同じ選択を何度もコピーしないための目印）、
+    /// pasted はクリップボードに入った文字（機密情報の判定に使う）
+    private func didCopy(selected: String, pasted: String, pid: pid_t,
+                         previous: [[(NSPasteboard.PasteboardType, Data)]], rect: CGRect?, aboveCursor: Bool) {
+        lastCopy = LastCopy(text: selected, pid: pid, changeCount: pasteboard.changeCount, previous: previous)
         touchedSinceCopy = false
         phase = .copied
         if settings.showPopup {
-            popup.show(at: selection.rect, aboveCursor: g.kind == .mouse, duration: settings.popupSeconds,
-                       containsSecret: !SecretDetector.scan(text).isEmpty)
+            popup.show(at: rect, aboveCursor: aboveCursor, duration: settings.popupSeconds,
+                       containsSecret: !SecretDetector.scan(pasted).isEmpty)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + settings.popupSeconds) { [weak self] in
             MainActor.assumeIsolated { if self?.phase == .copied { self?.phase = .idle } }
         }
+    }
+
+    // MARK: アプリ自身にコピーさせる（⌘C）
+
+    /// ⌘C を送り、クリップボードが書き換わるのを待つ。書き換わったら true。
+    /// 押したままのキーがあると別のショートカット（⌘⇧C など）になるので、離すまで少し待つ
+    private func sendCopyCommand(to pid: pid_t, completion: @escaping (Bool) -> Void) {
+        // finish の後始末（phase を idle に戻す）が済んでから始める
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.attemptCopyCommand(pid: pid, deadline: ProcessInfo.processInfo.systemUptime + 0.8, completion: completion)
+            }
+        }
+    }
+
+    private func attemptCopyCommand(pid: pid_t, deadline: TimeInterval, completion: @escaping (Bool) -> Void) {
+        guard phase == .idle, gesture == nil,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { completion(false); return }
+        if !NSEvent.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { completion(false); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+                MainActor.assumeIsolated { self?.attemptCopyCommand(pid: pid, deadline: deadline, completion: completion) }
+            }
+            return
+        }
+        let before = pasteboard.changeCount
+        syntheticCopyUntil = ProcessInfo.processInfo.systemUptime + 1.0
+        guard postCopyKey() else { completion(false); return }
+        waitForPasteboard(after: before, deadline: ProcessInfo.processInfo.systemUptime + 0.6, completion: completion)
+    }
+
+    private func waitForPasteboard(after before: Int, deadline: TimeInterval, completion: @escaping (Bool) -> Void) {
+        if pasteboard.changeCount != before { completion(true); return }
+        guard ProcessInfo.processInfo.systemUptime < deadline else { completion(false); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+            MainActor.assumeIsolated { self?.waitForPasteboard(after: before, deadline: deadline, completion: completion) }
+        }
+    }
+
+    private func postCopyKey() -> Bool {
+        // 利用者が押しているキーの状態を混ぜない送り元で、⌘C だけを送る
+        guard let source = CGEventSource(stateID: .privateState),
+              let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: false) else { return false }
+        down.flags = .maskCommand
+        up.flags = .maskCommand
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        return true
     }
 
     private func snapshotPasteboard() -> [[(NSPasteboard.PasteboardType, Data)]] {
@@ -270,6 +363,14 @@ final class AutoCopyEngine {
         }
     }
 
+    private func pasteboardItems(from snapshot: [[(NSPasteboard.PasteboardType, Data)]]) -> [NSPasteboardItem] {
+        snapshot.map { reps -> NSPasteboardItem in
+            let item = NSPasteboardItem()
+            for (type, data) in reps { item.setData(data, forType: type) }
+            return item
+        }
+    }
+
     // MARK: 置き換え貼り付けの保護
 
     /// ⌘V がアプリに届く直前に呼ばれる。
@@ -280,12 +381,7 @@ final class AutoCopyEngine {
               NSWorkspace.shared.frontmostApplication?.processIdentifier == last.pid,
               !last.previous.isEmpty else { return }
         pasteboard.clearContents()
-        let items = last.previous.map { reps -> NSPasteboardItem in
-            let item = NSPasteboardItem()
-            for (type, data) in reps { item.setData(data, forType: type) }
-            return item
-        }
-        pasteboard.writeObjects(items)
+        pasteboard.writeObjects(pasteboardItems(from: last.previous))
         lastCopy = nil
     }
 
