@@ -35,7 +35,7 @@ rm -rf "$BUILD" "$EXPORT_DIR" "$DIST_ZIP"
 mkdir -p "$BUILD"
 
 # ビルド番号（CFBundleVersion）は git のコミット数から採番する。
-# Sparkle は CFBundleVersion で新旧を比べるので、リリースごとに増え続ける必要がある。
+# 新旧を比べられるよう、リリースごとに増え続ける番号にする。
 BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD)"
 echo "==> 1/4 archive (CFBundleVersion=$BUILD_NUMBER)"
 xcodebuild archive \
