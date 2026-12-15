@@ -109,7 +109,7 @@ struct GeneralSettingsView: View {
 
 /// バージョンの表示。更新は Homebrew で行う（アプリには更新の仕組みを持たない）
 struct VersionSettingsView: View {
-    static let upgradeCommand = "brew upgrade --cask mitsutools"
+    static let upgradeCommand = "brew upgrade --cask mitsu-tools"
 
     var body: some View {
         Form {

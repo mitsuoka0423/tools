@@ -22,8 +22,8 @@ Homebrew の cask で入れます。macOS 26（Tahoe）以上が必要です。
 
 ```sh
 brew tap mitsuoka0423/tools https://github.com/mitsuoka0423/tools
-brew trust --cask mitsuoka0423/tools/mitsutools
-brew install --cask mitsutools
+brew trust --cask mitsuoka0423/tools/mitsu-tools
+brew install --cask mitsu-tools
 ```
 
 - このリポジトリ名は `homebrew-` で始まらないので、`brew tap` に URL を渡します。
@@ -40,13 +40,13 @@ brew install --cask mitsutools
 アプリは自分では更新を確かめません。Homebrew で更新します。
 
 ```sh
-brew update && brew upgrade --cask mitsutools
+brew update && brew upgrade --cask mitsu-tools
 ```
 
 ### アンインストール
 
 ```sh
-brew uninstall --cask mitsutools
+brew uninstall --cask mitsu-tools
 ```
 
 `--zap` を付けると、アプリが保存した設定やキャッシュも消します（`~/.config/mitsutools/config.toml` は消しません）。
@@ -55,7 +55,7 @@ brew uninstall --cask mitsutools
 
 ```ruby
 tap "mitsuoka0423/tools", "https://github.com/mitsuoka0423/tools"
-cask "mitsutools"
+cask "mitsu-tools"
 ```
 
 `brew trust` は Brewfile には書けないので、新しい Mac では 1 回だけ手で実行します。

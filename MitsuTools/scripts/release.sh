@@ -2,7 +2,7 @@
 # 配信リリースを 1 コマンドで行う（手元の Mac から出すとき用）。
 # 通常は mitsutools-v タグの push で GitHub Actions（.github/workflows/mitsutools-release.yml）が同じ処理を行う。
 # 手順の正本は docs/RELEASE.md。
-#   ビルド → Developer ID 署名 → 公証 → staple → zip → Homebrew の cask（Casks/mitsutools.rb）の更新
+#   ビルド → Developer ID 署名 → 公証 → staple → zip → Homebrew の cask（Casks/mitsu-tools.rb）の更新
 #   → cask をコミットして push → GitHub Release 作成
 #
 # 前提:
@@ -19,7 +19,7 @@ cd "$ROOT"
 
 # cask はリポジトリの直下に置く（tap としてそのまま使える）
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-CASK="$REPO_ROOT/Casks/mitsutools.rb"
+CASK="$REPO_ROOT/Casks/mitsu-tools.rb"
 PBXPROJ="MitsuTools.xcodeproj/project.pbxproj"
 VERSION="$(grep -m1 -E 'MARKETING_VERSION = [0-9]' "$PBXPROJ" | sed -E 's/.*MARKETING_VERSION = ([0-9.]+);.*/\1/')"
 [ -n "$VERSION" ] || { echo "MARKETING_VERSION を取得できません" >&2; exit 1; }
@@ -59,7 +59,7 @@ VERSION="$VERSION" SHA256="$SHA256" perl -pi -e \
   's/^(\s*version\s+)"[^"]+"/$1"$ENV{VERSION}"/; s/^(\s*sha256\s+)"[0-9a-f]{64}"/$1"$ENV{SHA256}"/' "$CASK"
 grep -q "version \"$VERSION\"" "$CASK" && grep -q "sha256 \"$SHA256\"" "$CASK" \
   || fail "cask の version / sha256 を更新できなかった: $CASK"
-echo "==> Casks/mitsutools.rb を更新 (version ${VERSION}, sha256 ${SHA256})"
+echo "==> Casks/mitsu-tools.rb を更新 (version ${VERSION}, sha256 ${SHA256})"
 
 [ "${SKIP_PUBLISH:-0}" = "1" ] && { echo "SKIP_PUBLISH=1 のためここで終了"; exit 0; }
 
@@ -72,4 +72,4 @@ gh release create "$TAG" "$DIST/$ZIP_NAME" --target "$(git rev-parse HEAD)" \
   --title "MitsuTools $VERSION" --generate-notes
 git fetch origin tag "$TAG"
 
-echo "完了: ${VERSION} を配信しました (brew upgrade --cask mitsutools で更新できます)"
+echo "完了: ${VERSION} を配信しました (brew upgrade --cask mitsu-tools で更新できます)"

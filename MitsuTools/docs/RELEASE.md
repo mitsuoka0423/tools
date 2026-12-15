@@ -1,11 +1,11 @@
 # 配信リリース
 
-MitsuTools は、Developer ID で署名して Apple の公証を受けた zip を GitHub Release で配信し、Homebrew の cask（このリポジトリの `Casks/mitsutools.rb`）で入れます。公証済みなので、Gatekeeper に止められずに開けます。アプリ自身には更新の仕組みを持たせていません（Sparkle はやめました）。更新は `brew upgrade` で行います。
+MitsuTools は、Developer ID で署名して Apple の公証を受けた zip を GitHub Release で配信し、Homebrew の cask（このリポジトリの `Casks/mitsu-tools.rb`）で入れます。公証済みなので、Gatekeeper に止められずに開けます。アプリ自身には更新の仕組みを持たせていません（Sparkle はやめました）。更新は `brew upgrade` で行います。
 
 配信は GitHub Actions（リポジトリ直下の `.github/workflows/mitsutools-release.yml`）で行います。`mitsutools-v` で始まるタグを push すると、次の順に自動で進みます。このリポジトリにはほかのツールも入るので、タグにはツール名を付けます。
 
 1. Developer ID で署名してビルドし、Apple の公証を受ける
-2. zip を作り、`Casks/mitsutools.rb` の `version` と `sha256` を書き換える
+2. zip を作り、`Casks/mitsu-tools.rb` の `version` と `sha256` を書き換える
 3. GitHub Release を作り、zip を添付する
 4. 書き換えた cask を main にコミットする
 
@@ -17,14 +17,14 @@ MitsuTools は、Developer ID で署名して Apple の公証を受けた zip �
 
 ```sh
 brew tap mitsuoka0423/tools https://github.com/mitsuoka0423/tools
-brew trust --cask mitsuoka0423/tools/mitsutools
-brew install --cask mitsutools
+brew trust --cask mitsuoka0423/tools/mitsu-tools
+brew install --cask mitsu-tools
 ```
 
 更新は、これだけです。アプリは自分では更新を確かめません。
 
 ```sh
-brew update && brew upgrade --cask mitsutools
+brew update && brew upgrade --cask mitsu-tools
 ```
 
 入れたあとに、次のことをします。
@@ -36,10 +36,10 @@ dotfiles の Brewfile で管理するなら、次の 2 行を足します。
 
 ```ruby
 tap "mitsuoka0423/tools", "https://github.com/mitsuoka0423/tools"
-cask "mitsutools"
+cask "mitsu-tools"
 ```
 
-信頼（`brew trust --cask mitsuoka0423/tools/mitsutools`）は、Brewfile には書けないので、新しい Mac では 1 回だけ手で実行します。
+信頼（`brew trust --cask mitsuoka0423/tools/mitsu-tools`）は、Brewfile には書けないので、新しい Mac では 1 回だけ手で実行します。
 
 ## いつものリリース
 

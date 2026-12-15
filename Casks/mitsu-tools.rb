@@ -2,10 +2,10 @@
 # MitsuTools/scripts/release.sh（CI も同じ）が書き換える。
 #
 #   brew tap mitsuoka0423/tools https://github.com/mitsuoka0423/tools
-#   brew trust --cask mitsuoka0423/tools/mitsutools
-#   brew install --cask mitsutools
-#   brew upgrade --cask mitsutools
-cask "mitsutools" do
+#   brew trust --cask mitsuoka0423/tools/mitsu-tools
+#   brew install --cask mitsu-tools
+#   brew upgrade --cask mitsu-tools
+cask "mitsu-tools" do
   version "1.21"
   sha256 "554b893f57c5c022136484fbc5ce962e240da914243978e82320a9063bc6243f"
 

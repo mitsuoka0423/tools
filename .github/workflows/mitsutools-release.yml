@@ -1,7 +1,7 @@
 name: MitsuTools Release
 
 # mitsutools-v タグ（例: mitsutools-v1.1）を push すると、Developer ID 署名 → 公証 → zip
-# → GitHub Release 作成 → Homebrew の cask（Casks/mitsutools.rb）の更新 までを行う。
+# → GitHub Release 作成 → Homebrew の cask（Casks/mitsu-tools.rb）の更新 までを行う。
 # 証明書と鍵はすべて Secrets から一時キーチェーン・一時ファイルに読み込み、最後に消す。
 # 必要な Secrets と手順は MitsuTools/docs/RELEASE.md。
 
@@ -102,15 +102,15 @@ jobs:
       # Release を作ってから cask を更新する（cask の URL に zip がある状態で、更新を公開する）
       - name: Commit the cask to main
         run: |
-          cp ../Casks/mitsutools.rb "$RUNNER_TEMP/mitsutools.rb"
-          git checkout -- ../Casks/mitsutools.rb
+          cp ../Casks/mitsu-tools.rb "$RUNNER_TEMP/mitsu-tools.rb"
+          git checkout -- ../Casks/mitsu-tools.rb
           git fetch origin main
           git checkout -B main origin/main
           mkdir -p ../Casks
-          cp "$RUNNER_TEMP/mitsutools.rb" ../Casks/mitsutools.rb
+          cp "$RUNNER_TEMP/mitsu-tools.rb" ../Casks/mitsu-tools.rb
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ../Casks/mitsutools.rb
+          git add ../Casks/mitsu-tools.rb
           git commit -m "chore(mitsutools): release $VERSION cask"
           git push origin main
 
