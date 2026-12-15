@@ -3,12 +3,12 @@
     <channel>
         <title>MitsuTools</title>
         <item>
-            <title>1.18</title>
-            <pubDate>Sun, 06 Dec 2026 06:29:56 +0000</pubDate>
-            <sparkle:version>98</sparkle:version>
-            <sparkle:shortVersionString>1.18</sparkle:shortVersionString>
+            <title>1.19</title>
+            <pubDate>Tue, 15 Dec 2026 04:46:56 +0000</pubDate>
+            <sparkle:version>101</sparkle:version>
+            <sparkle:shortVersionString>1.19</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://mitsutools.spleeing.com/downloads/MitsuTools-1.18.zip" length="3811975" type="application/octet-stream" sparkle:edSignature="Vrk1gPGEHlXlNQlQ9P3OUAeA9Gfaz+vOjJ9Ptk3ovkh6a1myhi5v1DxTwZYU9drKWu/TueLzNqyNJ9ILyqxgCQ=="/>
+            <enclosure url="https://mitsutools.spleeing.com/downloads/MitsuTools-1.19.zip" length="3840181" type="application/octet-stream" sparkle:edSignature="gnBYdomdHnLCIcNt2PQapJb2mLaoBchcZrev/dTM6yiMgQkxbq4lZSbFbIYYm1n5xzgMMw8n107KWycwq0kfAA=="/>
         </item>
     </channel>
 </rss>
