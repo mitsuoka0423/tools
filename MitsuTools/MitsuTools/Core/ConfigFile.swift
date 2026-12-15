@@ -108,10 +108,6 @@ final class ConfigFile {
         ])
         table("modules", model.modules.map { ($0.id, .bool(model.isEnabled($0))) })
         for module in model.modules { table(module.id, module.exportConfig()) }
-        table("update", [
-            ("automatically_check", .bool(Updater.shared.automaticallyChecks)),
-            ("automatically_download", .bool(Updater.shared.automaticallyDownloads)),
-        ])
         // 初期値も割り当ても無い操作（アプリ起動の未設定のアプリなど）は書かない。
         // "" は「初期値の割り当てを外した」ことを表すので、初期値がある操作だけに使う。
         var shortcutEntries: [(key: String, value: TOMLValue)] = model.modules.flatMap(\.actions).compactMap { action in
@@ -170,14 +166,6 @@ final class ConfigFile {
         }
         for module in model.modules {
             if let table = tables[module.id] { module.importConfig(table) }
-        }
-        if let update = tables["update"] {
-            if let v = update["automatically_check"]?.bool, v != Updater.shared.automaticallyChecks {
-                Updater.shared.automaticallyChecks = v
-            }
-            if let v = update["automatically_download"]?.bool, v != Updater.shared.automaticallyDownloads {
-                Updater.shared.automaticallyDownloads = v
-            }
         }
         if let shortcuts = tables["shortcuts"] {
             let actionIDs = Set(model.modules.flatMap(\.actions).map(\.id))

@@ -6,13 +6,8 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		A10000000000000000000301 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000401 /* Sparkle */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
 		A10000000000000000000120 /* MitsuTools.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MitsuTools.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000130 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000131 /* MitsuTools.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MitsuTools.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -29,7 +24,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000301 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -40,7 +34,6 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000110 /* MitsuTools */,
-				A10000000000000000000130 /* Info.plist */,
 				A10000000000000000000131 /* MitsuTools.entitlements */,
 				A10000000000000000000101 /* Products */,
 			);
@@ -74,7 +67,6 @@
 			);
 			name = MitsuTools;
 			packageProductDependencies = (
-				A10000000000000000000401 /* Sparkle */,
 			);
 			productName = MitsuTools;
 			productReference = A10000000000000000000120 /* MitsuTools.app */;
@@ -105,9 +97,6 @@
 			);
 			mainGroup = A10000000000000000000100;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				A10000000000000000000400 /* XCRemoteSwiftPackageReference "Sparkle" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000101 /* Products */;
 			projectDirPath = "";
@@ -199,7 +188,6 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MitsuTools;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -211,8 +199,6 @@
 				MARKETING_VERSION = 1.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mitsuoka0423.MitsuTools;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SPARKLE_FEED_URL = "https://mitsutools.spleeing.com/updates/appcast.xml";
-				SPARKLE_PUBLIC_ED_KEY = "OlY4Oue/fh6+rZiNAHDMUBZmN0qtQqWrA7zrProOrRc=";
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -235,7 +221,6 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MitsuTools;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -247,8 +232,6 @@
 				MARKETING_VERSION = 1.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mitsuoka0423.MitsuTools;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SPARKLE_FEED_URL = "https://mitsutools.spleeing.com/updates/appcast.xml";
-				SPARKLE_PUBLIC_ED_KEY = "OlY4Oue/fh6+rZiNAHDMUBZmN0qtQqWrA7zrProOrRc=";
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -280,25 +263,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		A10000000000000000000400 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.10.1;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		A10000000000000000000401 /* Sparkle */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A10000000000000000000400 /* XCRemoteSwiftPackageReference "Sparkle" */;
-			productName = Sparkle;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

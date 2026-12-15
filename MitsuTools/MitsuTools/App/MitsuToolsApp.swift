@@ -19,7 +19,6 @@ struct MitsuToolsApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = Updater.shared
         AppModel.shared.startEnabledModules()
         ConfigFile.shared.start()
         if AppModel.shared.needsAccessibility && !AccessibilityPermission.shared.isTrusted {
@@ -45,12 +44,6 @@ struct MenuContent: View {
             }
         }
         Divider()
-        Button {
-            Updater.shared.checkForUpdates()
-        } label: {
-            Label("アップデートを確認…", systemImage: "arrow.triangle.2.circlepath")
-        }
-        .disabled(!Updater.shared.canCheckForUpdates)
         Button {
             SettingsWindowController.shared.show()
         } label: {

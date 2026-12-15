@@ -107,27 +107,24 @@ struct GeneralSettingsView: View {
     }
 }
 
-struct UpdateSettingsView: View {
-    @State private var updater = Updater.shared
+/// バージョンの表示。更新は Homebrew で行う（アプリには更新の仕組みを持たない）
+struct VersionSettingsView: View {
+    static let upgradeCommand = "brew upgrade --cask mitsutools"
 
     var body: some View {
         Form {
             Section {
-                Toggle("アップデートを自動で確認", isOn: $updater.automaticallyChecks)
-                Toggle("アップデートを自動でダウンロード", isOn: $updater.automaticallyDownloads)
-                    .disabled(!updater.automaticallyChecks)
-            }
-            Section {
+                LabeledContent("MitsuTools") {
+                    Text("\(Bundle.main.shortVersion)（\(Bundle.main.buildNumber)）").monospacedDigit()
+                }
                 LabeledContent {
-                    Button("今すぐ確認") { updater.checkForUpdates() }
-                        .disabled(!updater.canCheckForUpdates)
-                } label: {
-                    Text("MitsuTools \(Bundle.main.shortVersion)（\(Bundle.main.buildNumber)）")
-                    if !Updater.isEnabled {
-                        Text("開発用ビルドでは、アップデートを確認しません。")
-                    } else if let date = updater.lastCheckDate {
-                        Text("最終確認：\(date.formatted(date: .abbreviated, time: .shortened))")
+                    Button("コピー") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(Self.upgradeCommand, forType: .string)
                     }
+                } label: {
+                    Text("アップデートのしかた")
+                    Text("アプリは自分では更新しません。ターミナルで \(Self.upgradeCommand) を実行してください。")
                 }
             }
         }
