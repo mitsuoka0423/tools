@@ -81,7 +81,8 @@ enum SelectionReader {
 
         // 1. ふつうの文字の欄（テキストエディット、メモ、多くの入力欄）
         if let text = string(focused, kAXSelectedTextAttribute), !text.isEmpty {
-            return .selection(Selection(text: repairWebArea(focused, text), rect: boundsOfSelectedRange(focused), isSecure: false))
+            let shown = repair(pid: pid, holder: focused, marker: value(focused, "AXSelectedTextMarkerRange"), text)
+            return .selection(Selection(text: shown, rect: boundsOfSelectedRange(focused), isSecure: false))
         }
         // 2. Web の文章（Safari・Chrome など）：選択は「テキストマーカー」で表されている。親をたどって探す
         var current: AXUIElement? = focused
@@ -89,7 +90,7 @@ enum SelectionReader {
             guard let el = current else { break }
             if let marker = value(el, "AXSelectedTextMarkerRange"),
                let text = parameterized(el, "AXStringForTextMarkerRange", marker) as? String, !text.isEmpty {
-                let shown = repairWebArea(el, text)
+                let shown = repair(pid: pid, holder: el, marker: marker, text)
                 var rect: CGRect?
                 if let v = parameterized(el, "AXBoundsForTextMarkerRange", marker), CFGetTypeID(v) == AXValueGetTypeID() {
                     var r = CGRect.zero
@@ -113,6 +114,26 @@ enum SelectionReader {
     }
 
     // MARK: 内部
+
+    /// Chromium・Electron（Slack・Chrome など）の選択文字列は、段落・行・リスト項目・引用の切れ目を落とし、
+    /// 空行を U+FFFC にする（2026-12 Slack 4.53 実測）。要素の位置から改行を入れ直す（BlockRestorer）。
+    /// 復元できなければ（画面の外に出ている・照合できないなど）、従来の補修に、見苦しい文字の掃除だけをする
+    private static func repair(pid: pid_t, holder: AXUIElement, marker: CFTypeRef?, _ text: String) -> String {
+        guard NSRunningApplication(processIdentifier: pid)?.bundleURL.map(isChromium) == true else { return repairWebArea(holder, text) }
+        // 入力欄（Slack の書き込み欄など）の選択は、本物の改行を持っている
+        if let role = string(holder, kAXRoleAttribute), ["AXTextArea", "AXTextField", "AXComboBox"].contains(role) { return text }
+        if let marker, let restored = BlockRestorer.restore(holder: holder, marker: marker, text: text) { return restored }
+        return repairWebArea(holder, text)
+            .replacingOccurrences(of: "\u{FFFC}", with: "") // 空行・絵文字などの「物」を表す文字
+            .replacingOccurrences(of: "\u{E506}", with: "•") // Slack のリストの黒丸（アイコンフォントの私用領域文字）
+    }
+
+    /// 要素の画面上の位置と大きさ（左上原点）。Chromium は、スクロールで見えない部分を切り取った値で返す
+    static func frame(_ el: AXUIElement) -> CGRect? {
+        guard let v = value(el, "AXFrame"), CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
+        var r = CGRect.zero
+        return AXValueGetValue(v as! AXValue, .cgRect, &r) ? r : nil
+    }
 
     /// Chromium の WebArea は段落またぎの選択文字列から区切りを落とす（2026-11 実測:
     /// Chrome 157・Slack）。改行のない文字列が、ツリーの中のブロック文字列の続きとして
@@ -254,25 +275,25 @@ enum SelectionReader {
         return true
     }
 
-    private static func value(_ el: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    static func value(_ el: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var v: CFTypeRef?
         return AXUIElementCopyAttributeValue(el, attribute as CFString, &v) == .success ? v : nil
     }
 
-    private static func element(_ el: AXUIElement, _ attribute: String) -> AXUIElement? {
+    static func element(_ el: AXUIElement, _ attribute: String) -> AXUIElement? {
         guard let v = value(el, attribute), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
         return (v as! AXUIElement)
     }
 
-    private static func string(_ el: AXUIElement, _ attribute: String) -> String? {
+    static func string(_ el: AXUIElement, _ attribute: String) -> String? {
         value(el, attribute) as? String
     }
 
-    private static func strings(_ el: AXUIElement, _ attribute: String) -> [String]? {
+    static func strings(_ el: AXUIElement, _ attribute: String) -> [String]? {
         value(el, attribute) as? [String]
     }
 
-    private static func parameterized(_ el: AXUIElement, _ attribute: String, _ parameter: CFTypeRef) -> CFTypeRef? {
+    static func parameterized(_ el: AXUIElement, _ attribute: String, _ parameter: CFTypeRef) -> CFTypeRef? {
         var v: CFTypeRef?
         return AXUIElementCopyParameterizedAttributeValue(el, attribute as CFString, parameter, &v) == .success ? v : nil
     }
