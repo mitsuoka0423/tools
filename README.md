@@ -18,7 +18,7 @@
 
 ## MitsuTools のインストール
 
-Homebrew の cask で入れます。macOS 26（Tahoe）以上が必要です。
+Homebrew の cask で入れます。macOS 27（Golden Gate）以上が必要です。
 
 ```sh
 brew tap mitsuoka0423/tools https://github.com/mitsuoka0423/tools
