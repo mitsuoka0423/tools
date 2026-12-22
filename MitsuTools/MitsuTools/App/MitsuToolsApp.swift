@@ -51,6 +51,8 @@ struct MenuContent: View {
         }
         .keyboardShortcut(",", modifiers: .command)
         Divider()
+        // 押せない行として、いま動いている版を出す（設定の「バージョン」タブと同じ表記）
+        Text("MitsuTools \(Bundle.main.shortVersion)（\(Bundle.main.buildNumber)）")
         Button {
             NSApp.terminate(nil)
         } label: {
