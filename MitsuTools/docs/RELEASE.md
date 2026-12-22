@@ -121,4 +121,4 @@ SKIP_NOTARIZE=1 ./scripts/build-notarized.sh
 
 - アクセシビリティの許可は、アプリの署名ごとに記録されます。開発用ビルド（Apple Development）から配信版（Developer ID）に入れ替えたときは、もう一度オンにしてください。
 - ログイン項目に開発用ビルドが登録されているときは、配信版を開いてから設定の「ログイン時に開く」を入れ直してください。
-- cask は `depends_on macos: :golden_gate`（macOS 27 以上）です。アプリの最低対応バージョンと合わせています。変えるときは、プロジェクト・cask・README・この文書・CI のイメージを揃えてください。揃っているかは `./scripts/check-key-remap-docs.sh` で確かめられます。
+- cask は `depends_on macos: :golden_gate`（macOS 27 以上）です。アプリの最低対応バージョンと合わせています。変えるときは、プロジェクト・cask・README・この文書・CI のイメージを揃えてください。

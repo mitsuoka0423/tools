@@ -53,7 +53,6 @@ except_apps = ["com.apple.Terminal"]
 
 ルールは `元のキー -> 置き換え先` の形で書きます。同じ元のキーを 2 回書いたときは、後のほうを使います。読めないルールは無視します。使える名前は次のとおりです。
 
-<!-- この表と実装が合っているかは MitsuTools/scripts/check-key-remap-docs.sh で確かめる -->
 ```text
 単独で押す修飾キー  left_cmd right_cmd left_opt right_opt left_ctrl right_ctrl left_shift right_shift
 組み合わせる修飾キー  ctrl opt shift cmd
