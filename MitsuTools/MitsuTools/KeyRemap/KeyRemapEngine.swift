@@ -6,11 +6,11 @@ import os
 //
 // 権限について（macOS 27 Golden Gate での他アプリの報告にもとづく前提。このアプリの実機では未確認）:
 // - 使うのは、キーを止めて差し替えられるイベントタップ（.defaultTap）だけ。
-//   これはアクセシビリティ（macOS 27 では「Device Control and Data Access」に名前が変わった項目）の許可で動く。
+//   これはアクセシビリティ（macOS 27 では「デバイスの制御とデータへのアクセス」に名前が変わった項目）の許可で動く。
 // - 入力監視（Input Monitoring）は求めない。.listenOnly のタップ、IOHIDManager、
 //   CGRequestListenEventAccess、hidutil の UserKeyMapping は、どれも入力監視の許可を求めるので使わない。
-// - そのため、Caps Lock のように HID の段階で切り替わるキーや、修飾キーそのものの入れ替えはできない。
-//   それらはシステム設定の「キーボード › キーボードショートカット › 修飾キー」で行う。
+// - Caps Lock と、修飾キーどうしの入れ替えは扱わない。macOS 標準の
+//   「システム設定 › キーボード › キーボードショートカット › 修飾キー」で行う。
 
 /// 修飾キー（左右を区別する）。
 nonisolated enum ModifierKey: String, CaseIterable, Sendable, Identifiable {

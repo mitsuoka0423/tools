@@ -29,7 +29,7 @@ brew update && brew upgrade --cask mitsu-tools
 
 入れたあとに、次のことをします。
 
-1. 「システム設定 › プライバシーとセキュリティ › アクセシビリティ」で MitsuTools をオンにする。
+1. 「システム設定 › プライバシーとセキュリティ › デバイスの制御とデータへのアクセス」で MitsuTools をオンにする（macOS 26 までの「アクセシビリティ」）。
 2. dotfiles で設定を管理しているなら、`~/.config/mitsutools/config.toml` をリンクする（アプリを開く前でも後でもよい）。
 
 dotfiles の Brewfile で管理するなら、次の 2 行を足します。
@@ -95,7 +95,7 @@ rm DeveloperID.p12 AuthKey_XXXXXXXXXX.p8
 
 ## 手元の Mac から出すとき
 
-CI が使えないときだけ、`./scripts/release.sh` で同じことができます。手元には、Developer ID 証明書、notarytool の認証プロファイル `notary`、`gh` のログインが必要です。このスクリプトは、cask のコミットを main に push してから、タグを GitHub Release と同時に作るので、CI のリリースは動きません。
+CI が使えないときだけ、`./scripts/release.sh` で同じことができます。手元には、Xcode 27 以降（macOS 27 の SDK）、Developer ID 証明書、notarytool の認証プロファイル `notary`、`gh` のログインが必要です。このスクリプトは、cask のコミットを main に push してから、タグを GitHub Release と同時に作るので、CI のリリースは動きません。
 
 zip と cask の更新までで止めたいときは、`SKIP_PUBLISH=1` を付けます（コミット・push・Release 作成はしません）。
 
@@ -121,4 +121,4 @@ SKIP_NOTARIZE=1 ./scripts/build-notarized.sh
 
 - アクセシビリティの許可は、アプリの署名ごとに記録されます。開発用ビルド（Apple Development）から配信版（Developer ID）に入れ替えたときは、もう一度オンにしてください。
 - ログイン項目に開発用ビルドが登録されているときは、配信版を開いてから設定の「ログイン時に開く」を入れ直してください。
-- cask は `depends_on macos: :golden_gate`（macOS 27 以上）です。アプリの最低対応バージョンと合わせています。
+- cask は `depends_on macos: :golden_gate`（macOS 27 以上）です。アプリの最低対応バージョンと合わせています。変えるときは、プロジェクト・cask・README・この文書・CI のイメージを揃えてください。揃っているかは `./scripts/check-key-remap-docs.sh` で確かめられます。

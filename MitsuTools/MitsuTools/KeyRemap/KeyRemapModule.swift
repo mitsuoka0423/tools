@@ -161,7 +161,7 @@ final class KeyRemapModule: ToolModule {
         rulesDidChange()
     }
 
-    /// 前の行と同じキーを置き換えようとしているか（後の行が使われる）。
+    /// 同じキーを置き換える行が、この行より後にあるか（後の行が使われ、この行は効かない）。
     func isOverridden(_ row: KeyRemapRow) -> Bool {
         guard let from = row.from, let index = keyRows.firstIndex(where: { $0.id == row.id }) else { return false }
         return keyRows[(index + 1)...].contains { $0.from == from && $0.to != nil }
@@ -291,7 +291,7 @@ struct KeyRemapSettingsView: View {
                     .fixedSize()
                 }
             } footer: {
-                Text("押して、ほかのキーを押さずに 1 秒以内に離したときだけ送ります。ほかのキーと一緒に押したときは、ふだんどおり修飾キーとして働きます。")
+                Text("押して、ほかのキーやクリックなしに 1 秒以内に離したときだけ送ります。ほかのキーと一緒に押したときは、ふだんどおり修飾キーとして働きます。")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -299,7 +299,7 @@ struct KeyRemapSettingsView: View {
                 AppListEditor(title: "置き換えないアプリ", subtitle: "前面にあるときは置き換えません（ターミナルや仮想マシンなど）。",
                               bundleIDs: Binding(get: { module.exceptApps }, set: { module.exceptApps = $0 }))
             } footer: {
-                Text("Caps Lock や、修飾キーどうしの入れ替えはできません（入力監視の許可が要るため）。システム設定の「キーボード › キーボードショートカット › 修飾キー」で変更してください。パスワードの入力欄では置き換えません。")
+                Text("Caps Lock と、修飾キーどうしの入れ替えは扱いません。macOS 標準の「システム設定 › キーボード › キーボードショートカット › 修飾キー」で行ってください。パスワードの入力欄では置き換えません。")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
