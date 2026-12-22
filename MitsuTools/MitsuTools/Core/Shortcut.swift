@@ -77,7 +77,8 @@ nonisolated struct Shortcut: Codable, Hashable, Sendable {
 
 // MARK: - 設定ファイル用の文字列表現（例: "ctrl+opt+left"、"shift+cmd+v"）
 
-extension Shortcut {
+// キーの置き換え（KeyRemapEngine）が、メインスレッドの外からも使う
+nonisolated extension Shortcut {
     private static let modifierNames: [(String, NSEvent.ModifierFlags)] = [
         ("ctrl", .control), ("opt", .option), ("shift", .shift), ("cmd", .command),
     ]

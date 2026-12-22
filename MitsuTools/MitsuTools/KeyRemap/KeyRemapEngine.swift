@@ -4,7 +4,7 @@ import os
 
 // キーの置き換えの本体。
 //
-// 権限について（macOS 27 Golden Gate で確かめた前提）:
+// 権限について（macOS 27 Golden Gate での他アプリの報告にもとづく前提。このアプリの実機では未確認）:
 // - 使うのは、キーを止めて差し替えられるイベントタップ（.defaultTap）だけ。
 //   これはアクセシビリティ（macOS 27 では「Device Control and Data Access」に名前が変わった項目）の許可で動く。
 // - 入力監視（Input Monitoring）は求めない。.listenOnly のタップ、IOHIDManager、

@@ -41,7 +41,8 @@ jobs:
   release:
     needs: check
     if: needs.check.outputs.released != 'true'
-    runs-on: macos-latest
+    # 最低対応 OS が macOS 27 なので、Xcode 27 の入ったイメージを使う（macos-latest は macOS 26）
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
