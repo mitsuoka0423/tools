@@ -52,6 +52,8 @@ nonisolated struct Shortcut: Codable, Hashable, Sendable {
         kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
         kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
+        kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18",
+        kVK_F19: "F19", kVK_F20: "F20", kVK_JIS_Eisu: "英数", kVK_JIS_Kana: "かな",
     ]
 
     /// 現在のキーボード配列でキーコードを文字に変換する。
@@ -75,7 +77,8 @@ nonisolated struct Shortcut: Codable, Hashable, Sendable {
 
 // MARK: - 設定ファイル用の文字列表現（例: "ctrl+opt+left"、"shift+cmd+v"）
 
-extension Shortcut {
+// キーの置き換え（KeyRemapEngine）が、メインスレッドの外からも使う
+nonisolated extension Shortcut {
     private static let modifierNames: [(String, NSEvent.ModifierFlags)] = [
         ("ctrl", .control), ("opt", .option), ("shift", .shift), ("cmd", .command),
     ]
@@ -105,6 +108,10 @@ extension Shortcut {
             ("9", kVK_ANSI_9),
             ("f1", kVK_F1), ("f2", kVK_F2), ("f3", kVK_F3), ("f4", kVK_F4), ("f5", kVK_F5), ("f6", kVK_F6),
             ("f7", kVK_F7), ("f8", kVK_F8), ("f9", kVK_F9), ("f10", kVK_F10), ("f11", kVK_F11), ("f12", kVK_F12),
+            ("f13", kVK_F13), ("f14", kVK_F14), ("f15", kVK_F15), ("f16", kVK_F16), ("f17", kVK_F17),
+            ("f18", kVK_F18), ("f19", kVK_F19), ("f20", kVK_F20),
+            // JIS キーボードの英数・かなキー（キーの置き換えで、入力方式の切り替えに使う）
+            ("eisu", kVK_JIS_Eisu), ("kana", kVK_JIS_Kana),
         ]
         for (name, code) in letters { map[code] = name }
         return map

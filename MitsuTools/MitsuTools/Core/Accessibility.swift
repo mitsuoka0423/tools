@@ -8,6 +8,10 @@ import Observation
 final class AccessibilityPermission {
     static let shared = AccessibilityPermission()
 
+    /// システム設定での項目名（macOS 27.0〜27.2）。macOS 26 までは「アクセシビリティ」だった。
+    /// macOS 27.3 のベータ版でまた変わっているので、画面に出す項目名はここだけに書く。
+    static let settingsPaneName = "デバイスの制御とデータへのアクセス"
+
     private(set) var isTrusted = AXIsProcessTrusted()
     @ObservationIgnored private var timer: Timer?
 
