@@ -63,6 +63,8 @@ cask "mitsu-tools"
    gh run watch -R mitsuoka0423/tools
    ```
 
+   ジョブが始まらないまま 15 分で取り消され、注釈が「The job was not acquired by Runner of type hosted」のときは、ホステッドランナー（`xcode-27`）を取得できなかったのです（2026-12-22 に、2 回続けて起きました）。再実行を待たず、下の「手元の Mac から出すとき」で出します。
+
 4. 終わったら、ワークフローが main に積んだ cask のコミットを取り込む。
 
    ```sh
@@ -95,7 +97,17 @@ rm DeveloperID.p12 AuthKey_XXXXXXXXXX.p8
 
 ## 手元の Mac から出すとき
 
-CI が使えないときだけ、`./scripts/release.sh` で同じことができます。手元には、Xcode 27 以降（macOS 27 の SDK）、Developer ID 証明書、notarytool の認証プロファイル `notary`、`gh` のログインが必要です。このスクリプトは、cask のコミットを main に push してから、タグを GitHub Release と同時に作るので、CI のリリースは動きません。
+CI が使えないとき（ランナーを取得できず取り消されたときなど）は、`./scripts/release.sh` で同じことができます。手元には、Xcode 27 以降（macOS 27 の SDK）、Developer ID 証明書、notarytool の認証プロファイル `notary`、`gh` のログインが必要です。このスクリプトは、cask のコミットを main に push してから、タグを GitHub Release と同時に作るので、CI のリリースは動きません。
+
+スクリプトは、手元にタグがあると止まります。CI を動かすためにタグを push 済みで、Release ができていないときは、リモートと手元のタグを消してから実行します（タグは、Release と同時に作り直されます）。
+
+```sh
+git push origin :refs/tags/mitsutools-v1.1
+git tag -d mitsutools-v1.1
+./scripts/release.sh
+```
+
+Release まで作った版は、取り消さないでください。出さないと決めた版（欠番）は、タグだけが残るので、消してかまいません。
 
 zip と cask の更新までで止めたいときは、`SKIP_PUBLISH=1` を付けます（コミット・push・Release 作成はしません）。
 
