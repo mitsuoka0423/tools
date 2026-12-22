@@ -93,7 +93,7 @@ enum BookmarkReader {
         let files: [URL]
         switch source.format {
         case .safari: files = [source.dataURL.appending(path: "Bookmarks.plist")]
-        case .chromium: files = chromiumProfiles(source).map { $0.appending(path: "Bookmarks") }
+        case .chromium: files = chromiumProfiles(source).flatMap { profile in chromiumBookmarkFiles.map { profile.appending(path: $0) } }
         case .firefox: files = firefoxProfiles(source).flatMap { [$0.appending(path: "places.sqlite"), $0.appending(path: "places.sqlite-wal")] }
         }
         return files.compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max()
@@ -136,11 +136,17 @@ enum BookmarkReader {
 
     // MARK: Chrome 系（プロファイルごとの Bookmarks。JSON）
 
+    /// プロファイルの中の、ブックマークのファイル（どちらも平文の JSON）。
+    /// Bookmarks はこの端末だけのブックマーク。AccountBookmarks は Google アカウントに紐づくブックマークで、
+    /// アカウントで同期しているプロファイルは、これだけを持ち、Bookmarks が無いことがある（2026-12 実測: Chrome 159）。
+    /// Encrypted〜 は同じ内容の暗号化したコピーなので読まない
+    static let chromiumBookmarkFiles = ["Bookmarks", "AccountBookmarks"]
+
     static func chromiumProfiles(_ source: BrowserSource) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: source.dataURL.path)) ?? []
         return names.filter { $0 == "Default" || $0.hasPrefix("Profile ") }.sorted()
             .map { source.dataURL.appending(path: $0, directoryHint: .isDirectory) }
-            .filter { FileManager.default.fileExists(atPath: $0.appending(path: "Bookmarks").path) }
+            .filter { profile in chromiumBookmarkFiles.contains { FileManager.default.fileExists(atPath: profile.appending(path: $0).path) } }
     }
 
     private static func readChromium(_ source: BrowserSource) throws -> [Bookmark] {
@@ -156,9 +162,6 @@ enum BookmarkReader {
         var result: [Bookmark] = []
         for profile in profiles {
             var items: [Bookmark] = []
-            let data = try readData(profile.appending(path: "Bookmarks"))
-            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let roots = json["roots"] as? [String: Any] else { continue }
             // プロファイルが 2 つ以上あるときだけ、フォルダの先頭にプロファイル名を付ける
             let prefix = profiles.count > 1 ? [profileNames[profile.lastPathComponent] ?? profile.lastPathComponent] : []
             func walk(_ node: [String: Any], path: [String]) {
@@ -173,8 +176,17 @@ enum BookmarkReader {
                     break
                 }
             }
-            for key in ["bookmark_bar", "other", "synced"] {
-                if let root = roots[key] as? [String: Any] { walk(root, path: prefix) }
+            for file in chromiumBookmarkFiles {
+                let url = profile.appending(path: file)
+                guard FileManager.default.fileExists(atPath: url.path) else { continue }
+                let data = try readData(url)
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let roots = json["roots"] as? [String: Any] else { continue }
+                // 決まった 3 つ（バー・その他・同期）を先に、それ以外のフォルダ（アカウント側の別名など）もたどる
+                let known = ["bookmark_bar", "other", "synced"]
+                for key in known + roots.keys.filter({ !known.contains($0) }).sorted() {
+                    if let root = roots[key] as? [String: Any] { walk(root, path: prefix) }
+                }
             }
             attachFavicons(&items, database: profile.appending(path: "Favicons"), sql: """
                 SELECT m.page_url, b.image_data, b.width
