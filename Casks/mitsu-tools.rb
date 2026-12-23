@@ -6,8 +6,8 @@
 #   brew install --cask mitsu-tools
 #   brew upgrade --cask mitsu-tools
 cask "mitsu-tools" do
-  version "1.24"
-  sha256 "a89a432a1726de67563fe15ed7503d95002ece066dd0396250482b68abd76857"
+  version "1.25"
+  sha256 "c1054093f26d0c4c44877b283834549995f6497c176e2959a2ca5db0c10a0afd"
 
   url "https://github.com/mitsuoka0423/tools/releases/download/mitsutools-v#{version}/MitsuTools-#{version}.zip"
   name "MitsuTools"
