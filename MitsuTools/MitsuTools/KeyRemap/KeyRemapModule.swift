@@ -274,7 +274,7 @@ struct KeyRemapSettingsView: View {
                     Button("追加") { module.addRow() }
                 }
             } footer: {
-                Text("左のキーを押すと、右のキーを押したことになります。⌃⌥⇧⌘ も含めて、そのとおりに押したときだけ置き換えます。")
+                Text("左のキーを押すと、右のキーを押したことになります。⌃⌥⇧⌘ も含めて、そのとおりに押したときだけ置き換えます。⌃↑（Mission Control）のように、システムが先に使うキーは、押して入力できません。欄の右のメニュー（⌄）から選んでください。")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -351,8 +351,22 @@ private struct KeyStrokeField: View {
 
     @State private var isRecording = false
     @State private var monitor: Any?
+    /// キーがまだ決まっていないときに、メニューで先に選んだ修飾キー
+    @State private var pendingModifiers: NSEvent.ModifierFlags = []
+
+    private static let modifierChoices: [(title: String, flag: NSEvent.ModifierFlags)] = [
+        ("⌃ Control", .control), ("⌥ Option", .option), ("⇧ Shift", .shift), ("⌘ Command", .command),
+    ]
 
     var body: some View {
+        HStack(spacing: 4) {
+            recordButton
+            pickMenu
+        }
+        .onDisappear(perform: stopRecording)
+    }
+
+    private var recordButton: some View {
         Button(action: toggle) {
             Text(label)
                 .monospacedDigit()
@@ -365,7 +379,50 @@ private struct KeyStrokeField: View {
         .background(Capsule().fill(.quaternary))
         .overlay(Capsule().strokeBorder(isRecording ? Color.accentColor : .clear, lineWidth: 1.5))
         .help("クリックしてからキーを押してください。もう一度クリックすると取り消します。")
-        .onDisappear(perform: stopRecording)
+    }
+
+    /// 押して入力できないキー（⌃↑ のように、システムが先に使うもの）を、メニューから選ぶ。
+    private var pickMenu: some View {
+        Menu {
+            ForEach(Self.modifierChoices, id: \.title) { choice in
+                Toggle(choice.title, isOn: Binding(
+                    get: { effectiveModifiers.contains(choice.flag) },
+                    set: { setModifier(choice.flag, on: $0) }))
+            }
+            Divider()
+            ForEach(KeyChoices.groups, id: \.title) { group in
+                Menu(group.title) {
+                    ForEach(group.keyCodes, id: \.self) { code in
+                        Button(Shortcut.keyName(for: UInt32(code))) { choose(code) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "chevron.down.circle").foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("キーをメニューから選びます。⌃↑ のように、システムが先に使うキーは、押して入力できないので、ここから選んでください。")
+    }
+
+    private var effectiveModifiers: NSEvent.ModifierFlags { value?.modifierFlags ?? pendingModifiers }
+
+    private func setModifier(_ flag: NSEvent.ModifierFlags, on: Bool) {
+        stopRecording()
+        var flags = effectiveModifiers
+        if on { flags.insert(flag) } else { flags.remove(flag) }
+        if let value {
+            onChange(Shortcut(keyCode: Int(value.keyCode), modifiers: flags))
+        } else {
+            pendingModifiers = flags
+        }
+    }
+
+    private func choose(_ keyCode: Int) {
+        stopRecording()
+        onChange(Shortcut(keyCode: keyCode, modifiers: effectiveModifiers))
+        pendingModifiers = []
     }
 
     private var label: String {

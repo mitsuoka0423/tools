@@ -84,6 +84,7 @@ svg .lab.warn{fill:var(--orange);font-weight:600}
 .cap{display:inline-block;min-width:96px;text-align:center;padding:2px 10px;border-radius:999px;background:var(--fill2);font-size:12px;white-space:nowrap}
 .cap.rec{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
 .rm{color:var(--label3);font-size:15px}
+.pick{color:var(--label2);font-size:13px;margin-left:-2px}
 .foot{font-size:11px;color:var(--label2);margin:5px 4px 0}
 .banner{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;margin-top:12px;
   background:color-mix(in srgb,var(--orange) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 45%,transparent)}
@@ -213,6 +214,12 @@ svg .lab.warn{fill:var(--orange);font-weight:600}
   <h2>3 状態ごとの画面</h2>
   <p>設定の「キーの置き換え（試験中）」ペインです。許可のバナー（未許可のときだけ）が先頭で、その下に、<b>スイッチと状態の行</b>があります（今回の変更。バナーを先頭にするのは、ほかの機能のペインと同じ並びです）。画面の文言は、実装にある文字列そのものです。</p>
   <div class="grid4" id="screens-grid"></div>
+  <h3>キーの入力欄：押して入力する方法と、メニューから選ぶ方法</h3>
+  <p>入力欄は、2 通りで入力できます。「クリックしてから、キーを押す」（入力中は、置き換えとショートカットを止めて、押したキーをそのまま記録します）と、欄の右の <b>⌄</b> から、メニューで選ぶ方法です。</p>
+  <ul>
+    <li><b>⌄ のメニュー</b>：上に修飾キー（⌃⌥⇧⌘）のチェック、その下に、矢印・移動と編集（Home/End/PageUp/PageDown/Return/Tab/Space/Esc/Delete/⌦）・F1〜F20・英数／かなの一覧。</li>
+    <li><b>なぜ必要か</b>：⌃↑（Mission Control）や ⌘Space（Spotlight）のように、システムが先に使うキーは、押しても設定画面に届かず、入力できません。メニューからなら、選べます（例：⌃W → ⌃↑）。</li>
+  </ul>
   <h3>もう 1 つのスイッチ：「一般 › 機能」</h3>
   <p>これまでの唯一のスイッチです。ペイン内のスイッチと<b>同じ設定</b>で、どちらを操作しても、もう一方に反映されます。</p>
   <div class="grid2"><div style="max-width:560px">
@@ -312,10 +319,10 @@ function paneHTML(o) {
     <div class="tabs"><span>一般</span><span>…</span><span class="on">キーの置き換え（試験中）</span><span>バージョン</span></div></div><div></div></div>
     <div class="form">${banner}${toggleRow}
       <div class="gh">キーの組み合わせ<span class="sp"></span><span class="btn2">よく使う設定 ▾</span><span class="btn2">追加</span></div>
-      <div class="gp"><div class="r"><span class="cap ${o.recording ? 'rec' : ''}">${o.recording ? 'キーを押す…' : '⌃H'}</span><span class="muted">→</span><span class="cap">⌫</span><span style="flex:1"></span><span class="rm">⊖</span></div></div>
-      <p class="foot">左のキーを押すと、右のキーを押したことになります。⌃⌥⇧⌘ も含めて、そのとおりに押したときだけ置き換えます。</p>
+      <div class="gp"><div class="r"><span class="cap ${o.recording ? 'rec' : ''}">${o.recording ? 'キーを押す…' : '⌃H'}</span><span class="pick">⌄</span><span class="muted">→</span><span class="cap">⌫</span><span class="pick">⌄</span><span style="flex:1"></span><span class="rm">⊖</span></div></div>
+      <p class="foot">左のキーを押すと、右のキーを押したことになります。⌃⌥⇧⌘ も含めて、そのとおりに押したときだけ置き換えます。⌃↑（Mission Control）のように、システムが先に使うキーは、押して入力できません。欄の右のメニュー（⌄）から選んでください。</p>
       <div class="gh">修飾キーを単独で押したとき<span class="sp"></span><span class="btn2">追加 ▾</span></div>
-      <div class="gp"><div class="r"><span class="t">左 ⌘</span><span class="cap">英数</span><span class="rm">⊖</span></div></div>
+      <div class="gp"><div class="r"><span class="t">左 ⌘</span><span class="cap">英数</span><span class="pick">⌄</span><span class="rm">⊖</span></div></div>
       <p class="foot">押して、ほかのキーやクリックなしに 1 秒以内に離したときだけ送ります。ほかのキーと一緒に押したときは、ふだんどおり修飾キーとして働きます。</p>
       <div class="gp" style="margin-top:14px"><div class="r"><span class="t">置き換えないアプリ<small>前面にあるときは置き換えません（ターミナルや仮想マシンなど）。</small></span><span class="btn2" style="font-size:11px;background:var(--content);border-radius:6px;padding:1px 8px;box-shadow:0 0 0 .5px var(--sep)">追加…</span></div></div>
     </div></div>`;
