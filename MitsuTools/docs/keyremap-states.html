@@ -211,7 +211,7 @@ svg .lab.warn{fill:var(--orange);font-weight:600}
 
 <section id="screens">
   <h2>3 状態ごとの画面</h2>
-  <p>設定の「キーの置き換え（試験中）」ペインです。先頭に、<b>スイッチと状態の行</b>があります（今回の変更）。画面の文言は、実装にある文字列そのものです。</p>
+  <p>設定の「キーの置き換え（試験中）」ペインです。許可のバナー（未許可のときだけ）が先頭で、その下に、<b>スイッチと状態の行</b>があります（今回の変更。バナーを先頭にするのは、ほかの機能のペインと同じ並びです）。画面の文言は、実装にある文字列そのものです。</p>
   <div class="grid4" id="screens-grid"></div>
   <h3>もう 1 つのスイッチ：「一般 › 機能」</h3>
   <p>これまでの唯一のスイッチです。ペイン内のスイッチと<b>同じ設定</b>で、どちらを操作しても、もう一方に反映されます。</p>
@@ -270,7 +270,7 @@ svg .lab.warn{fill:var(--orange);font-weight:600}
         <li>状態の行の文言：<code>status</code>（319 行〜）</li>
         <li>一時停止：<code>KeyRemapEngine.swift</code> の <code>isActive</code>（153 行）、<code>setExcludedApp</code>・<code>setRecording</code></li>
         <li>初期値オフ：<code>AppModel.storedEnabled</code>（137 行）、<code>isExperimental = true</code></li>
-        <li>バナー：<code>PermissionBanner</code>。アクセシビリティ未許可の間、常に出る</li>
+        <li>バナー：<code>PermissionBanner</code>。アクセシビリティ未許可の間、常に出る。ペインの先頭（ほかの機能のペインと同じ）</li><li>スイッチの名前：<code>module.displayName</code>（「一般 › 機能」の一覧と同じ表示名）</li>
       </ul>
     </div>
     <div class="card">
@@ -303,14 +303,14 @@ function paneHTML(o) {
     : [`許可を待っています。システム設定の「${PANE_NAME}」で MitsuTools をオンにしてください。`, true];
   const toggleRow = o.before ? '' : `
     <div class="gp" style="margin-top:12px"><div class="r">
-      <span class="t">キーの置き換えを使う<small class="${status[1] ? 'warn' : ''}">${status[0]}</small></span>
+      <span class="t">キーの置き換え（試験中）<small class="${status[1] ? 'warn' : ''}">${status[0]}</small></span>
       <span class="tog ${o.enabled ? '' : 'off'}" ${o.onToggle ? 'onclick="simToggle()" style="cursor:pointer"' : ''}></span>
     </div></div>`;
   const banner = o.trusted ? '' : `
     <div class="banner"><span class="bi">⚠</span><span class="bt">アクセシビリティの許可が必要です<small>押したキーを受け取って、別のキーに置き換えるのに使います。入力監視の許可は使いません。</small></span><span class="pbtn">権限…</span></div>`;
   return `<div class="win"><div class="top"><div class="tls"><i></i><i></i><i></i></div><div><div class="ttl">キーの置き換え（試験中）</div>
     <div class="tabs"><span>一般</span><span>…</span><span class="on">キーの置き換え（試験中）</span><span>バージョン</span></div></div><div></div></div>
-    <div class="form">${toggleRow}${banner}
+    <div class="form">${banner}${toggleRow}
       <div class="gh">キーの組み合わせ<span class="sp"></span><span class="btn2">よく使う設定 ▾</span><span class="btn2">追加</span></div>
       <div class="gp"><div class="r"><span class="cap ${o.recording ? 'rec' : ''}">${o.recording ? 'キーを押す…' : '⌃H'}</span><span class="muted">→</span><span class="cap">⌫</span><span style="flex:1"></span><span class="rm">⊖</span></div></div>
       <p class="foot">左のキーを押すと、右のキーを押したことになります。⌃⌥⇧⌘ も含めて、そのとおりに押したときだけ置き換えます。</p>

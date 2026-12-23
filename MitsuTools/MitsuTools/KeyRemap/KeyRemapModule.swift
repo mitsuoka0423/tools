@@ -237,16 +237,18 @@ struct KeyRemapSettingsView: View {
 
     var body: some View {
         Form {
-            // 試験中の機能は、初期値がオフ。オフのままだと、下の置き換えは登録できても効かない
+            // 許可のバナーは、ほかの機能のペインと同じく、先頭に出す
+            PermissionBanner(reason: "押したキーを受け取って、別のキーに置き換えるのに使います。入力監視の許可は使いません。")
+
+            // 試験中の機能は、初期値がオフ。オフのままだと、下の置き換えは登録できても効かない。
+            // 名前は、「一般 › 機能」の一覧と同じ表示名にする
             Section {
                 Toggle(isOn: Binding(get: { AppModel.shared.isEnabled(module) },
                                      set: { AppModel.shared.setEnabled($0, for: module) })) {
-                    Text("キーの置き換えを使う")
+                    Text(module.displayName)
                     Text(status.text).foregroundStyle(status.isWarning ? Color.orange : Color.secondary)
                 }
             }
-
-            PermissionBanner(reason: "押したキーを受け取って、別のキーに置き換えるのに使います。入力監視の許可は使いません。")
 
             Section {
                 if module.keyRows.isEmpty {
