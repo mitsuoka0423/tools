@@ -237,6 +237,15 @@ struct KeyRemapSettingsView: View {
 
     var body: some View {
         Form {
+            // 試験中の機能は、初期値がオフ。オフのままだと、下の置き換えは登録できても効かない
+            Section {
+                Toggle(isOn: Binding(get: { AppModel.shared.isEnabled(module) },
+                                     set: { AppModel.shared.setEnabled($0, for: module) })) {
+                    Text("キーの置き換えを使う")
+                    Text(status.text).foregroundStyle(status.isWarning ? Color.orange : Color.secondary)
+                }
+            }
+
             PermissionBanner(reason: "押したキーを受け取って、別のキーに置き換えるのに使います。入力監視の許可は使いません。")
 
             Section {
@@ -304,6 +313,15 @@ struct KeyRemapSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// いまの状態。オフ・許可待ち・動作中のどれか（キーを受け取るタップが入っているかで決める）
+    private var status: (text: String, isWarning: Bool) {
+        if !AppModel.shared.isEnabled(module) {
+            return ("オフです。オンにするまで、下の置き換えは効きません。", true)
+        }
+        if module.isRunning { return ("動いています。", false) }
+        return ("許可を待っています。システム設定の「\(AccessibilityPermission.settingsPaneName)」で MitsuTools をオンにしてください。", true)
     }
 
     private var presetMenu: some View {
