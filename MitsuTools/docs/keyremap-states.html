@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>キーの置き換え：状態と画面（設定画面の変更後）</title>
+<style>
+:root{
+  --page:#f2f2f7; --window:#ececec; --content:#fff; --group:rgba(0,0,0,.035); --sep:rgba(0,0,0,.09);
+  --label:rgba(0,0,0,.88); --label2:rgba(0,0,0,.52); --label3:rgba(0,0,0,.25);
+  --fill:rgba(0,0,0,.06); --fill2:rgba(0,0,0,.1); --accent:#0088ff; --green:#30b650; --orange:#ff9500; --red:#ff3b30;
+  --n-idle:#e5e5ea; --n-input:#e8f1ff; --n-wait:#fff1d6; --n-ok:#dcf5e3; --stroke:rgba(0,0,0,.35);
+}
+:root[data-theme="dark"]{
+  --page:#000; --window:#262626; --content:#1c1c1e; --group:rgba(255,255,255,.05); --sep:rgba(255,255,255,.09);
+  --label:rgba(255,255,255,.9); --label2:rgba(255,255,255,.55); --label3:rgba(255,255,255,.28);
+  --fill:rgba(255,255,255,.08); --fill2:rgba(255,255,255,.14); --accent:#0a91ff;
+  --n-idle:#3a3a3c; --n-input:#1d3350; --n-wait:#4a3a14; --n-ok:#1d4a2a; --stroke:rgba(255,255,255,.45);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--label);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
+header{max-width:1240px;margin:auto;padding:24px 20px 4px}
+h1{font-size:24px;margin:0 0 6px}
+.lead{color:var(--label2);margin:0;max-width:860px}
+nav{max-width:1240px;margin:14px auto 0;padding:0 20px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+nav a{color:var(--label);text-decoration:none;background:var(--fill);padding:4px 12px;border-radius:999px;font-size:13px}
+nav a:hover{background:var(--fill2)}
+.seg{margin-left:auto;display:inline-flex;padding:3px;border-radius:999px;background:var(--fill);gap:2px}
+.seg button{border:0;background:transparent;color:var(--label);font:inherit;font-size:13px;padding:3px 12px;border-radius:999px;cursor:pointer}
+.seg button.on{background:var(--content);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+main{max-width:1240px;margin:auto;padding:8px 20px 60px}
+section{margin-top:34px}
+h2{font-size:19px;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--sep)}
+h3{font-size:15px;margin:18px 0 6px}
+p{margin:6px 0}
+.card{background:var(--content);border-radius:16px;padding:14px 16px;box-shadow:0 0 0 .5px var(--sep)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--sep);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--label2);font-weight:600;white-space:nowrap}
+code,kbd{font:12px ui-monospace,Menlo,monospace;background:var(--fill);padding:1px 6px;border-radius:5px}
+ul{margin:6px 0;padding-left:20px} li{margin:3px 0}
+.muted{color:var(--label2)}
+.warn{color:var(--orange)}
+.pill{display:inline-block;font-weight:700;padding:1px 10px;border-radius:999px;background:var(--fill2);font-size:12px}
+.pill.idle{background:var(--n-idle)} .pill.wait{background:var(--n-wait)} .pill.ok{background:var(--n-ok)} .pill.input{background:var(--n-input)}
+
+/* 状態遷移図 */
+.diagram{overflow-x:auto;background:var(--content);border-radius:16px;box-shadow:0 0 0 .5px var(--sep);padding:10px}
+svg{color:var(--stroke)}
+svg text{font-family:-apple-system,"Hiragino Sans",sans-serif;fill:var(--label)}
+svg .node rect{stroke:var(--stroke);stroke-width:1.2}
+svg .node.idle rect{fill:var(--n-idle)} svg .node.input rect{fill:var(--n-input)} svg .node.wait rect{fill:var(--n-wait)} svg .node.ok rect{fill:var(--n-ok)}
+svg .node.on rect{stroke:var(--accent);stroke-width:4}
+svg .node .t1{font-size:13px;font-weight:600} svg .node .t2{font-size:11px;fill:var(--label2)}
+svg .edge{fill:none;stroke:var(--stroke);stroke-width:1.5}
+svg .edge.gap{stroke:var(--orange);stroke-dasharray:6 4}
+svg .lab{font-size:11px;fill:var(--label2)}
+svg .lab.strong{fill:var(--label);font-weight:600}
+svg .lab.warn{fill:var(--orange);font-weight:600}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--label2);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;box-shadow:inset 0 0 0 1px var(--stroke)}
+
+/* 設定画面の模型 */
+.win{border-radius:22px;background:var(--window);box-shadow:0 18px 50px rgba(0,0,0,.22),0 0 0 .5px var(--sep);overflow:hidden}
+.win .top{padding:10px 14px 4px;display:grid;grid-template-columns:60px 1fr 60px}
+.win .tls{display:flex;gap:6px;padding-top:3px}.win .tls i{width:11px;height:11px;border-radius:50%;background:var(--fill2)}.win .tls i:first-child{background:#ff5f57}
+.win .ttl{text-align:center;font-weight:600;font-size:13px}
+.win .tabs{display:flex;justify-content:center;gap:2px;margin-top:4px;flex-wrap:wrap}
+.win .tabs span{font-size:10px;padding:3px 7px;border-radius:9px;color:var(--label2)}
+.win .tabs span.on{background:var(--fill2);color:var(--accent)}
+.form{padding:2px 16px 16px}
+.gh{display:flex;align-items:center;font-size:12px;font-weight:600;color:var(--label2);margin:14px 4px 6px;gap:8px}
+.gh .sp{flex:1}.gh .btn2{font-weight:400;font-size:11px;background:var(--content);border-radius:6px;padding:1px 8px;box-shadow:0 0 0 .5px var(--sep);color:var(--label)}
+.gp{background:var(--group);border-radius:10px;padding:0 12px;box-shadow:0 0 0 .5px var(--sep)}
+.r{display:flex;align-items:center;gap:10px;min-height:38px;border-bottom:1px solid var(--sep);font-size:13px}
+.r:last-child{border-bottom:0}
+.r .t{flex:1}.r .t small{display:block;color:var(--label2);font-size:11px}
+.r .t small.warn{color:var(--orange)}
+.tog{width:36px;height:21px;border-radius:999px;background:var(--green);position:relative;flex:none;cursor:default}
+.tog::after{content:"";position:absolute;top:2px;left:17px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.tog.off{background:var(--fill2)}.tog.off::after{left:2px}
+.cap{display:inline-block;min-width:96px;text-align:center;padding:2px 10px;border-radius:999px;background:var(--fill2);font-size:12px;white-space:nowrap}
+.cap.rec{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+.rm{color:var(--label3);font-size:15px}
+.foot{font-size:11px;color:var(--label2);margin:5px 4px 0}
+.banner{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;margin-top:12px;
+  background:color-mix(in srgb,var(--orange) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 45%,transparent)}
+.banner .bi{font-size:18px;color:var(--orange)}.banner .bt{flex:1;font-size:13px;line-height:1.4;font-weight:600}.banner .bt small{display:block;color:var(--label2);font-size:11px;font-weight:400}
+.pbtn{font-size:12px;background:var(--content);border-radius:6px;padding:2px 10px;box-shadow:0 0 0 .5px var(--sep)}
+.caption{font-size:12px;color:var(--label2);margin:8px 2px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:0 7px;margin-right:6px;background:var(--fill2)}
+.callout{position:relative;margin:8px 0 0;padding:6px 10px;border-radius:10px;font-size:12px;background:color-mix(in srgb,var(--orange) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 40%,transparent)}
+
+/* 試せる動作 */
+.ctl{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:13px;margin:8px 0}
+.ctl label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.btn{border:0;border-radius:999px;font:inherit;font-size:13px;padding:4px 14px;cursor:pointer;background:var(--accent);color:#fff}
+.btn.ghost{background:var(--fill2);color:var(--label)}
+.sim{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.sim{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>キーの置き換え：状態と画面（設定画面の変更後）</h1>
+  <p class="lead">キーの置き換えの設定画面に、<b>オン・オフのスイッチ</b>と<b>いまの状態の表示</b>を足したあとの、状態の定義・状態遷移図・状態ごとの画面です。もとの報告は、「設定はできるが、もとのキーの振る舞いのまま」。原因は、試験中の機能が<b>初期値オフ</b>のままで、設定画面にスイッチも状態も無かったことでした。</p>
+</header>
+<nav>
+  <a href="#states">1 状態の定義</a><a href="#diagram">2 状態遷移図</a><a href="#screens">3 状態ごとの画面</a><a href="#try">4 試せる動作</a><a href="#basis">5 この文書の根拠と、確かめていないこと</a>
+  <div class="seg" id="theme"><button data-t="light" class="on">ライト</button><button data-t="dark">ダーク</button></div>
+</nav>
+<main>
+
+<section id="states">
+  <h2>1 状態の定義</h2>
+  <p>利用者に見える状態は 3 つです。「オン・オフ」と「キーを受け取るタップが入っているか」だけで決まります。</p>
+  <div class="card" style="overflow-x:auto"><table>
+    <tr><th>状態</th><th>条件（実装）</th><th>中で起きていること</th><th>設定画面の表示</th></tr>
+    <tr><td><span class="pill idle">K0 オフ</span></td>
+        <td>機能がオフ（<code>module.keyremap.enabled</code>。<b>初期値はオフ</b>）</td>
+        <td>タップなし。登録した規則は保存されるが、効かない</td>
+        <td>スイッチ：オフ／状態の行：<span class="warn">「オフです。オンにするまで、下の置き換えは効きません。」</span></td></tr>
+    <tr><td><span class="pill wait">K1 許可待ち</span></td>
+        <td>機能がオン、かつ、タップが入っていない</td>
+        <td>アクセシビリティが未許可、またはタップを作れない。<b>2 秒ごと</b>に入れ直す</td>
+        <td>スイッチ：オン／状態の行：<span class="warn">「許可を待っています。…『デバイスの制御とデータへのアクセス』で MitsuTools をオンにしてください。」</span>／未許可なら、先頭にバナー</td></tr>
+    <tr><td><span class="pill ok">K2 動作中</span></td>
+        <td>機能がオン、かつ、タップが入っている</td>
+        <td>押したキーを見て、規則に合えば、元のキーを止めて、置き換え先を送る</td>
+        <td>スイッチ：オン／状態の行：「動いています。」</td></tr>
+  </table></div>
+  <h3>K2（動作中）の中の、一時停止</h3>
+  <p>タップは入ったままで、次のどちらかの間だけ、キーを素通しします（画面の「動いています。」は変わりません）。</p>
+  <div class="card" style="overflow-x:auto"><table>
+    <tr><th>一時停止</th><th>きっかけ</th><th>もとに戻る</th></tr>
+    <tr><td><span class="pill idle">除外アプリが前面</span></td><td>「置き換えないアプリ」が前面になる</td><td>別のアプリが前面になる</td></tr>
+    <tr><td><span class="pill input">キー入力中</span></td><td>設定の、キーの入力欄をクリックする（入力欄が「キーを押す…」になる）</td><td>キーを押す／もう一度クリック／ペインを閉じる</td></tr>
+  </table></div>
+  <p class="muted" style="font-size:12px">どちらも、いまの値は 1 つずつ別に持っています。両方が重なったときは、どちらも終わるまで止まったままです（<code>isActive = 除外でも入力中でもない</code>）。</p>
+  <h3>許可のバナーは、スイッチとは別</h3>
+  <p>先頭のバナーは、機能がオンかオフかに関係なく、<b>アクセシビリティが未許可の間は、いつでも</b>出ます（ほかの機能のペインと同じ、共通の部品です）。</p>
+</section>
+
+<section id="diagram">
+  <h2>2 状態遷移図</h2>
+  <h3>2.1 機能のオン・オフと、許可</h3>
+  <div class="diagram"><svg id="svg1" viewBox="0 -24 1000 440" style="display:block;width:100%;min-width:860px;height:auto" role="img" aria-label="機能のオン・オフと許可の状態遷移図">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <!-- 起動 -->
+    <text class="lab" x="12" y="44">起動：</text>
+    <text class="lab" x="12" y="58">保存された設定で決まる</text>
+    <text class="lab" x="12" y="72">（オンなら K1 か K2 へ）</text>
+    <circle cx="70" cy="96" r="4.5" fill="var(--stroke)"/>
+    <path class="edge" d="M70 101 L70 228" marker-end="url(#ah)"/>
+    <!-- K0 → K2 -->
+    <path class="edge" d="M250 262 L750 262" marker-end="url(#ah)"/>
+    <text class="lab strong" x="500" y="252" text-anchor="middle">オンにする（許可あり）</text>
+    <!-- K2 → K0 -->
+    <path class="edge" d="M855 300 C855 396 145 396 145 300" marker-end="url(#ah)"/>
+    <text class="lab strong" x="500" y="384" text-anchor="middle">オフにする</text>
+    <!-- K0 → K1 -->
+    <path class="edge" d="M195 230 C195 110 320 75 395 75" marker-end="url(#ah)"/>
+    <text class="lab strong" x="198" y="160" text-anchor="end">オンにする</text>
+    <text class="lab strong" x="198" y="174" text-anchor="end">（許可なし）</text>
+    <!-- K1 → K0 -->
+    <path class="edge" d="M395 100 C330 140 270 190 245 230" marker-end="url(#ah)"/>
+    <text class="lab strong" x="300" y="190" text-anchor="start">オフにする</text>
+    <!-- K1 → K2 -->
+    <path class="edge" d="M605 75 C720 75 805 140 805 230" marker-end="url(#ah)"/>
+    <text class="lab strong" x="690" y="150" text-anchor="middle">許可された</text>
+    <text class="lab" x="690" y="164" text-anchor="middle">（2 秒ごとに確かめる）</text>
+    <!-- K2 → K1（未対応） -->
+    <path class="edge gap" d="M925 230 C940 70 760 -4 605 50" marker-end="url(#ah)"/>
+    <text class="lab warn" x="775" y="-6" text-anchor="middle">許可を外す：画面は「動いています。」のまま（未対応）</text>
+    <!-- ノード -->
+    <g class="node idle" data-s="K0"><rect x="40" y="230" width="210" height="70" rx="12"/><text class="t1" x="145" y="262" text-anchor="middle">K0 オフ</text><text class="t2" x="145" y="281" text-anchor="middle">タップなし。規則は保存だけ</text></g>
+    <g class="node wait" data-s="K1"><rect x="395" y="40" width="210" height="70" rx="12"/><text class="t1" x="500" y="72" text-anchor="middle">K1 許可待ち</text><text class="t2" x="500" y="91" text-anchor="middle">オンだが、タップが入っていない</text></g>
+    <g class="node ok" data-s="K2"><rect x="750" y="230" width="210" height="70" rx="12"/><text class="t1" x="855" y="262" text-anchor="middle">K2 動作中</text><text class="t2" x="855" y="281" text-anchor="middle">タップが入っている</text></g>
+  </svg></div>
+  <div class="legend"><span><i style="background:var(--n-idle)"></i>オフ</span><span><i style="background:var(--n-wait)"></i>許可待ち</span><span><i style="background:var(--n-ok)"></i>動作中</span><span><i style="border:1.5px dashed var(--orange);background:none"></i>いまの実装では起きない遷移（下の「5」を参照）</span></div>
+
+  <h3>2.2 K2（動作中）の内側：キーを素通しにする一時停止</h3>
+  <div class="diagram"><svg id="svg2" viewBox="0 0 1000 220" style="display:block;width:100%;min-width:860px;height:auto" role="img" aria-label="動作中の一時停止の状態遷移図">
+    <!-- A ⇄ B -->
+    <path class="edge" d="M400 100 L230 100" marker-end="url(#ah)"/>
+    <text class="lab strong" x="315" y="90" text-anchor="middle">除外アプリが前面に</text>
+    <path class="edge" d="M230 128 L400 128" marker-end="url(#ah)"/>
+    <text class="lab" x="315" y="148" text-anchor="middle">別のアプリが前面に</text>
+    <!-- A ⇄ C -->
+    <path class="edge" d="M600 100 L770 100" marker-end="url(#ah)"/>
+    <text class="lab strong" x="685" y="90" text-anchor="middle">入力欄をクリック</text>
+    <path class="edge" d="M770 128 L600 128" marker-end="url(#ah)"/>
+    <text class="lab" x="685" y="148" text-anchor="middle">キーを押す・再クリック</text>
+    <text class="lab" x="685" y="162" text-anchor="middle">・ペインを閉じる</text>
+    <g class="node idle"><rect x="30" y="80" width="200" height="64" rx="12"/><text class="t1" x="130" y="108" text-anchor="middle">一時停止</text><text class="t2" x="130" y="126" text-anchor="middle">除外アプリが前面</text></g>
+    <g class="node ok"><rect x="400" y="80" width="200" height="64" rx="12"/><text class="t1" x="500" y="108" text-anchor="middle">通常</text><text class="t2" x="500" y="126" text-anchor="middle">規則に合えば置き換える</text></g>
+    <g class="node input"><rect x="770" y="80" width="200" height="64" rx="12"/><text class="t1" x="870" y="108" text-anchor="middle">一時停止</text><text class="t2" x="870" y="126" text-anchor="middle">設定でキー入力中</text></g>
+    <text class="lab" x="500" y="200" text-anchor="middle">両方の条件が重なったときは、どちらも終わるまで止まったまま。K2 のまま、K0・K1 には戻らない。</text>
+  </svg></div>
+
+  <h3>2.3 通常のとき、キーを 1 つ押すと</h3>
+  <div class="card" style="overflow-x:auto"><table>
+    <tr><th>押したもの</th><th>結果</th></tr>
+    <tr><td>規則にある組み合わせ（⌃⌥⇧⌘ も含めて、そのとおり）</td><td>元のキーを<b>止めて</b>、置き換え先のキーを押したことにする。押し続けている間も、同じ置き換えを続け、離したときに離す</td></tr>
+    <tr><td>規則にない組み合わせ</td><td>そのまま通す</td></tr>
+    <tr><td>修飾キーを単独で（規則が「修飾キーを単独で押したとき」にある）</td><td>ほかのキーやクリックなしに <b>1 秒以内</b>に離したときだけ、置き換え先を送る。ほかのキーと一緒、または 1 秒を超えたら、ふだんどおり修飾キー</td></tr>
+  </table></div>
+</section>
+
+<section id="screens">
+  <h2>3 状態ごとの画面</h2>
+  <p>設定の「キーの置き換え（試験中）」ペインです。先頭に、<b>スイッチと状態の行</b>があります（今回の変更）。画面の文言は、実装にある文字列そのものです。</p>
+  <div class="grid4" id="screens-grid"></div>
+  <h3>もう 1 つのスイッチ：「一般 › 機能」</h3>
+  <p>これまでの唯一のスイッチです。ペイン内のスイッチと<b>同じ設定</b>で、どちらを操作しても、もう一方に反映されます。</p>
+  <div class="grid2"><div style="max-width:560px">
+    <div class="win"><div class="top"><div class="tls"><i></i><i></i><i></i></div><div><div class="ttl">一般</div>
+      <div class="tabs"><span class="on">一般</span><span>…</span><span>キーの置き換え（試験中）</span><span>バージョン</span></div></div><div></div></div>
+      <div class="form"><div class="gh">機能</div><div class="gp">
+        <div class="r"><span class="t">ウィンドウ</span><span class="tog"></span></div>
+        <div class="r"><span class="t">自動コピー</span><span class="tog"></span></div>
+        <div class="r"><span class="t">…</span><span class="tog"></span></div>
+        <div class="r"><span class="t">キーの置き換え（試験中）</span><span class="tog off"></span></div>
+      </div></div></div>
+    <div class="caption"><span class="tag">一般</span>初期値では、ここがオフ</div>
+  </div></div>
+</section>
+
+<section id="try">
+  <h2>4 試せる動作</h2>
+  <p>ブラウザ上で、スイッチと許可を切り替えて、状態の移り変わりを確かめられます（実際のアプリを動かしているわけではなく、図と同じ規則を再現した模型です）。</p>
+  <div class="sim">
+    <div>
+      <div class="ctl">
+        <label><input type="checkbox" id="c-trusted"> システム設定で、許可する（アクセシビリティ）</label>
+        <label><input type="checkbox" id="c-recording"> キーの入力欄をクリック中</label>
+        <label><input type="checkbox" id="c-excluded"> 置き換えないアプリが前面</label>
+        <button class="btn ghost" id="c-reset">最初の状態に戻す</button>
+      </div>
+      <div id="sim-pane"></div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="ctl" style="margin-top:0"><b>いまの状態</b><span class="pill" id="sim-pill">K0 オフ</span></div>
+        <p id="sim-sub" class="muted" style="font-size:13px"></p>
+        <div id="sim-gap" class="callout" style="display:none"></div>
+        <div class="diagram" style="margin-top:12px;padding:4px"><svg id="svg3" viewBox="0 0 330 160" style="display:block;width:100%;max-width:420px;margin:auto;height:auto" role="img" aria-label="いまの状態">
+          <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+          <path class="edge" d="M72 100 L140 62" marker-end="url(#ah3)"/><path class="edge" d="M210 62 L258 100" marker-end="url(#ah3)"/>
+          <path class="edge" d="M92 118 L228 118" marker-end="url(#ah3)"/>
+          <g class="node idle" data-s="K0"><rect x="8" y="100" width="84" height="38" rx="9"/><text class="t1" x="50" y="123" text-anchor="middle">K0 オフ</text></g>
+          <g class="node wait" data-s="K1"><rect x="124" y="24" width="96" height="38" rx="9"/><text class="t1" x="172" y="47" text-anchor="middle">K1 許可待ち</text></g>
+          <g class="node ok" data-s="K2"><rect x="238" y="100" width="84" height="38" rx="9"/><text class="t1" x="280" y="123" text-anchor="middle">K2 動作中</text></g>
+        </svg></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="basis">
+  <h2>5 この文書の根拠と、確かめていないこと</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-top:0">根拠（実装の読み取り）</h3>
+      <ul>
+        <li>状態を決める値：<code>KeyRemapModule.swift</code> の <code>isRunning</code>（34 行）と、機能のオン・オフ（<code>AppModel.isEnabled</code>）</li>
+        <li>K1 の再試行：<code>installTapIfPossible</code>（78〜94 行）。2 秒ごと</li>
+        <li>状態の行の文言：<code>status</code>（319 行〜）</li>
+        <li>一時停止：<code>KeyRemapEngine.swift</code> の <code>isActive</code>（153 行）、<code>setExcludedApp</code>・<code>setRecording</code></li>
+        <li>初期値オフ：<code>AppModel.storedEnabled</code>（137 行）、<code>isExperimental = true</code></li>
+        <li>バナー：<code>PermissionBanner</code>。アクセシビリティ未許可の間、常に出る</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">この文書が、保証しないこと</h3>
+      <ul>
+        <li><b>画面は模型</b>です。アプリのスクリーンショットではないので、余白・色・文字の大きさは、実際とずれます。</li>
+        <li><b>K2→K1 の遷移（許可を外したとき）は、いまの実装にありません。</b>許可を外しても、<code>isRunning</code> は true のままで、画面は「動いています。」のままです（図の点線）。直すかは未決です。</li>
+        <li><b>「動いています。」が、キーが実際に置き換わることを保証するわけではありません。</b>タップが入っている、という意味だけです。実機で、置き換えが効くことは、まだ確認できていません。</li>
+        <li>macOS 27 の許可の項目名（「デバイスの制御とデータへのアクセス」）は、実装の定数（<code>AccessibilityPermission.settingsPaneName</code>）の値で、27.3 のベータでは変わっている、とコードのコメントにあります。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+document.documentElement.dataset.theme = 'light';
+document.querySelectorAll('#theme button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b));
+  document.documentElement.dataset.theme = b.dataset.t;
+});
+
+const PANE_NAME = 'デバイスの制御とデータへのアクセス';
+
+// 設定ペインの模型。o = {enabled, trusted, running, recording, before, onToggle}
+function paneHTML(o) {
+  const status = !o.enabled ? ['オフです。オンにするまで、下の置き換えは効きません。', true]
+    : o.running ? ['動いています。', false]
+    : [`許可を待っています。システム設定の「${PANE_NAME}」で MitsuTools をオンにしてください。`, true];
+  const toggleRow = o.before ? '' : `
+    <div class="gp" style="margin-top:12px"><div class="r">
+      <span class="t">キーの置き換えを使う<small class="${status[1] ? 'warn' : ''}">${status[0]}</small></span>
+      <span class="tog ${o.enabled ? '' : 'off'}" ${o.onToggle ? 'onclick="simToggle()" style="cursor:pointer"' : ''}></span>
+    </div></div>`;
+  const banner = o.trusted ? '' : `
+    <div class="banner"><span class="bi">⚠</span><span class="bt">アクセシビリティの許可が必要です<small>押したキーを受け取って、別のキーに置き換えるのに使います。入力監視の許可は使いません。</small></span><span class="pbtn">権限…</span></div>`;
+  return `<div class="win"><div class="top"><div class="tls"><i></i><i></i><i></i></div><div><div class="ttl">キーの置き換え（試験中）</div>
+    <div class="tabs"><span>一般</span><span>…</span><span class="on">キーの置き換え（試験中）</span><span>バージョン</span></div></div><div></div></div>
+    <div class="form">${toggleRow}${banner}
+      <div class="gh">キーの組み合わせ<span class="sp"></span><span class="btn2">よく使う設定 ▾</span><span class="btn2">追加</span></div>
+      <div class="gp"><div class="r"><span class="cap ${o.recording ? 'rec' : ''}">${o.recording ? 'キーを押す…' : '⌃H'}</span><span class="muted">→</span><span class="cap">⌫</span><span style="flex:1"></span><span class="rm">⊖</span></div></div>
+      <p class="foot">左のキーを押すと、右のキーを押したことになります。⌃⌥⇧⌘ も含めて、そのとおりに押したときだけ置き換えます。</p>
+      <div class="gh">修飾キーを単独で押したとき<span class="sp"></span><span class="btn2">追加 ▾</span></div>
+      <div class="gp"><div class="r"><span class="t">左 ⌘</span><span class="cap">英数</span><span class="rm">⊖</span></div></div>
+      <p class="foot">押して、ほかのキーやクリックなしに 1 秒以内に離したときだけ送ります。ほかのキーと一緒に押したときは、ふだんどおり修飾キーとして働きます。</p>
+      <div class="gp" style="margin-top:14px"><div class="r"><span class="t">置き換えないアプリ<small>前面にあるときは置き換えません（ターミナルや仮想マシンなど）。</small></span><span class="btn2" style="font-size:11px;background:var(--content);border-radius:6px;padding:1px 8px;box-shadow:0 0 0 .5px var(--sep)">追加…</span></div></div>
+    </div></div>`;
+}
+
+// 状態ごとの画面（静的）
+const SCREENS = [
+  {tag:'変更前（参考）', cap:'スイッチも状態の行も無い。オフでも、規則を登録できてしまう。', o:{enabled:false, trusted:true, running:false, before:true},
+   note:'ここが原因でした：機能がオフでも、画面からは分からない'},
+  {tag:'K0 オフ', cap:'初期値。規則は登録できるが、効かない、とはっきり出る。', o:{enabled:false, trusted:true, running:false}},
+  {tag:'K1 許可待ち', cap:'オンにしたが、未許可。先頭にバナーも出る。許可されると、自動で K2 になる。', o:{enabled:true, trusted:false, running:false}},
+  {tag:'K2 動作中', cap:'タップが入っている。規則に合うキーを置き換える。', o:{enabled:true, trusted:true, running:true}},
+  {tag:'K2 キー入力中', cap:'入力欄をクリックした間だけ、置き換えを止めて、押したキーをそのまま記録する。', o:{enabled:true, trusted:true, running:true, recording:true}},
+];
+$('screens-grid').innerHTML = SCREENS.map(s => `<div>${paneHTML(s.o)}<div class="caption"><span class="tag">${s.tag}</span>${s.cap}</div>${s.note ? `<div class="callout">${s.note}</div>` : ''}</div>`).join('');
+
+// 試せる動作
+const S = {enabled:false, trusted:false, running:false, recording:false, excluded:false};
+function settle() {            // モジュールの再試行（2 秒ごと）を、すぐ起きたものとして扱う
+  if (!S.enabled) { S.running = false; return; }
+  if (!S.running && S.trusted) S.running = true;
+}
+function simToggle() { S.enabled = !S.enabled; settle(); render(); }
+function render() {
+  $('sim-pane').innerHTML = paneHTML({...S, onToggle:true});
+  const st = !S.enabled ? 'K0' : S.running ? 'K2' : 'K1';
+  const names = {K0:['K0 オフ','idle'], K1:['K1 許可待ち','wait'], K2:['K2 動作中','ok']};
+  $('sim-pill').textContent = names[st][0]; $('sim-pill').className = 'pill ' + names[st][1];
+  document.querySelectorAll('svg .node[data-s]').forEach(n => n.classList.toggle('on', n.dataset.s === st && n.closest('#svg3')));
+  document.querySelectorAll('#svg1 .node[data-s]').forEach(n => n.classList.toggle('on', n.dataset.s === st));
+  let sub = {K0:'タップなし。規則を登録しても効かない。', K1:'タップを入れられない。2 秒ごとに入れ直している。', K2:'タップが入っている。'}[st];
+  if (st === 'K2') {
+    if (S.recording || S.excluded) sub += '　いまは一時停止中（' + [S.recording ? 'キー入力中' : '', S.excluded ? '除外アプリが前面' : ''].filter(Boolean).join('・') + '）。キーは素通し。';
+    else sub += '　規則に合うキーを置き換える。';
+  }
+  $('sim-sub').textContent = sub;
+  const gap = $('sim-gap');
+  if (st === 'K2' && !S.trusted) { gap.style.display = 'block'; gap.textContent = '許可を外したのに、画面は「動いています。」のままです。いまの実装では、この遷移（K2→K1）は起きません。'; }
+  else gap.style.display = 'none';
+  $('c-trusted').checked = S.trusted; $('c-recording').checked = S.recording; $('c-excluded').checked = S.excluded;
+}
+$('c-trusted').onchange = e => { S.trusted = e.target.checked; settle(); render(); };
+$('c-recording').onchange = e => { S.recording = e.target.checked; render(); };
+$('c-excluded').onchange = e => { S.excluded = e.target.checked; render(); };
+$('c-reset').onclick = () => { Object.assign(S, {enabled:false, trusted:false, running:false, recording:false, excluded:false}); render(); };
+render();
+</script>
+</body>
+</html>
